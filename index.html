@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 禁止缓存：避免浏览器使用旧版合并程序 -->
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>CDT 合并实验 · traditional 版 + compare 版</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="vendor/xlsx.full.min.js"></script>
+    <script src="merged-session.js"></script>
+    <script src="merged-export.js"></script>
+    <script src="shell.js"></script>
+</head>
+
+<body>
+
+    <!-- 1. 填写界面：字段与 cdt_compare 完全一致（组别 + 反应映射 + 研究编号 + 匿名编号）。
+         唯一变化是组别含义：1 = 先做 traditional 版，2 = 先做 compare 版。 -->
+    <div id="setup-phase" class="screen">
+        <div class="card">
+            <h1>CDT 合并实验</h1>
+            <p class="subtitle">本实验包含 traditional 版与 compare 版两个任务；请按主试分配填写组别及反应映射；研究编号选填</p>
+
+            <form id="setup-form">
+                <div class="form-group">
+                    <label for="subGroup">组别 (Group)</label>
+                    <input type="text" id="subGroup" inputmode="numeric" maxlength="1"
+                           pattern="[012]" placeholder="1=先做traditional版；2=先做compare版" required>
+                </div>
+                <div class="form-group">
+                    <label for="responseMapping">反应映射（主试指定）</label>
+                    <select id="responseMapping">
+                        <option value="">请选择</option>
+                        <option value="change-left">左</option>
+                        <option value="change-right">右</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="participantCode">研究编号（选填）</label>
+                    <input type="text" id="participantCode" maxlength="64" autocomplete="off" spellcheck="false"
+                           placeholder="填主试发放的随机编号，请勿填写个人信息">
+                </div>
+                <div class="form-group">
+                    <label for="subjectID">匿名被试编号 (Subject ID)</label>
+                    <input type="text" id="subjectID" readonly placeholder="开始实验后自动生成">
+                </div>
+
+                <button type="button" id="start-btn" class="btn primary">开始实验</button>
+            </form>
+
+            <p id="shell-order-hint" class="start-hint">
+                两个任务将按组别依次进行，全部完成后合并为一个 Excel 一起导出。
+            </p>
+        </div>
+    </div>
+
+    <!-- 2. 结束 / 合并导出页：由任务 2 完成后跳回 index.html?phase=done 触发 -->
+    <div id="done-phase" class="screen hidden">
+        <div class="message-center">
+            <h1>两个任务已全部完成</h1>
+            <p id="done-local-status" role="status">本地 Excel：正在合并，请稍候。</p>
+            <p id="done-cloud-status" role="status">云端保存：正在处理。</p>
+            <p class="start-hint">数据已合并为一个 Excel（含两个任务各自的完整数据表与合并长表），请检查是否自动下载；如未自动下载，请点击下方链接。</p>
+            <div id="done-manual-download" class="hidden" style="margin-top: 1em;">
+                <a id="done-manual-download-link" href="#" download>下载合并结果</a>
+            </div>
+            <p class="start-hint">确认下载后请关闭此页面。</p>
+        </div>
+    </div>
+
+</body>
+
+</html>
