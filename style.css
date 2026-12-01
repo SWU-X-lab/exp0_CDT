@@ -496,3 +496,59 @@ body {
     font-size: 16px;
     color: #888888;
 }
+
+/* ============================================================
+   exp0_CDT：两个任务全部完成后的「结束语」界面
+   字体、字号、颜色与子程序 #finished-phase.match-end 保持一致，
+   只在第二个任务跑完后由外壳显示；同时承载合并导出状态。
+   ============================================================ */
+#done-phase.match-end {
+    background-color: #ffffff !important;
+    font-family: 'Microsoft YaHei', 'SimHei', 'PingFang SC', sans-serif;
+    flex-direction: column;
+}
+
+#done-phase.match-end .end-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 24px;
+    max-width: 900px;
+}
+
+#done-phase.match-end .end-thanks {
+    font-size: 44px;
+    color: #000000;
+    margin-bottom: 0;
+}
+
+#done-phase.match-end .end-line {
+    font-size: 32px;
+    color: #000000;
+    margin-top: 34px;
+}
+
+#done-phase.match-end .end-status {
+    font-size: 18px;
+    color: #555555;
+    margin-top: 14px;
+}
+
+/* 结束页的提示文字改为深色（原来的黄色在白底上看不清），并去掉闪烁动画 */
+#done-phase.match-end .start-hint {
+    font-size: 18px;
+    color: #666666;
+    margin-top: 12px;
+    animation: none;
+    max-width: 760px;
+}
+
+#done-phase.match-end #done-manual-download {
+    margin-top: 1em;
+}
+
+#done-phase.match-end a {
+    color: #1a5fb4;
+    font-size: 18px;
+}

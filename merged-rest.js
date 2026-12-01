@@ -1,0 +1,111 @@
+/*
+ * exp0_CDT · 两个任务之间的 30 秒强制休息
+ * ------------------------------------------------------------------
+ * 第一个任务完成后由 merged-session.js 的 finishTask() 跳到本页。
+ * 界面直接使用 between-rest.html 里与 block 间休息完全相同的 DOM/class，
+ * 因此倒计时字体、休息指导语字号、颜色都由 style.css 的
+ * #break-phase.match-break 规则决定，与 block 间休息逐项一致。
+ *
+ * 流程：30 秒强制倒计时（SPACE 无效）→ 显示等待提示 → SPACE 进入第二个任务。
+ * 调试组（组别 0）与 block 间休息一致，允许在倒计时未结束时按 SPACE 跳过。
+ */
+(function (global) {
+    'use strict';
+
+    const M = global.CDTMerged;
+    const REST_SECONDS = (M && M.REST_SECONDS) || 30;
+
+    function byId(id) { return global.document.getElementById(id); }
+
+    function showFatal(message) {
+        if (typeof document === 'undefined' || !document.body) return;
+        const box = document.createElement('div');
+        box.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#fff;color:#b00;' +
+            'display:flex;align-items:center;justify-content:center;font-size:20px;text-align:center;padding:24px;');
+        box.textContent = message;
+        document.body.appendChild(box);
+    }
+
+    function run() {
+        const s = M && M.readSession ? M.readSession() : null;
+        if (!s) {
+            showFatal('会话不存在，请从 exp0_CDT 首页重新开始。');
+            return;
+        }
+        const params = new URLSearchParams(global.location.search || '');
+        if (params.get('sid') && params.get('sid') !== s.sessionId) {
+            showFatal('会话标识不匹配，请从 exp0_CDT 首页重新开始。');
+            return;
+        }
+        const nextTask = s.order[1];
+        if (!nextTask) { global.location.href = M.buildDoneUrl(s.sessionId); return; }
+        const nextUrl = M.buildTaskUrl(nextTask, 2, s.sessionId);
+        const debug = s.group === 0;
+
+        const cdEl = byId('rest-countdown');
+        const waitEl = byId('rest-wait');
+        const accEl = byId('rest-acc');
+        const nudgeEl = byId('rest-nudge');
+        const hintEl = byId('rest-hint');
+        if (accEl) accEl.textContent = '第 1 个任务已完成（' + M.TASKS[s.order[0]].label + '）';
+        if (nudgeEl) nudgeEl.textContent = '请休息 ' + REST_SECONDS + ' 秒';
+        if (hintEl) hintEl.textContent = '休息结束，请按【SPACE】开始第 2 个任务（' + M.TASKS[nextTask].label + '）';
+
+        let timeLeft = REST_SECONDS;
+        let countdownDone = false;
+        let navigated = false;
+        let timer = null;
+
+        if (cdEl) { cdEl.textContent = String(timeLeft); cdEl.classList.remove('hidden'); }
+        if (waitEl) waitEl.classList.add('hidden');
+
+        function endCountdown() {
+            if (countdownDone) return;
+            countdownDone = true;
+            if (timer) { clearInterval(timer); timer = null; }
+            if (cdEl) cdEl.classList.add('hidden');
+            if (waitEl) waitEl.classList.remove('hidden');
+        }
+
+        function goNext() {
+            if (navigated) return;
+            navigated = true;
+            global.location.href = nextUrl;
+        }
+
+        // 正式组：倒计时期间 SPACE 无效，结束后按 SPACE 才进入第二个任务；
+        // 调试组：与 block 间休息一致，倒计时未结束也可按 SPACE 跳过。
+        function onKeyDown(e) {
+            const isSpace = e.code === 'Space' || e.key === ' ' || e.keyCode === 32;
+            if (!isSpace) return;
+            if (e.preventDefault) e.preventDefault();
+            if (debug || countdownDone) goNext();
+        }
+        global.document.addEventListener('keydown', onKeyDown);
+
+        timer = global.setInterval(function () {
+            timeLeft -= 1;
+            if (timeLeft <= 0) {
+                endCountdown();
+            } else if (cdEl) {
+                cdEl.textContent = String(timeLeft);
+            }
+        }, 1000);
+
+        // 供测试或异常恢复使用：不对外暴露自动跳转，避免破坏强制休息。
+        return { get timeLeft() { return timeLeft; },
+                 get countdownDone() { return countdownDone; },
+                 endCountdown: endCountdown };
+    }
+
+    global.CDTMergedRest = { run: run, REST_SECONDS: REST_SECONDS };
+    if (typeof module !== 'undefined' && module.exports) module.exports = global.CDTMergedRest;
+
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', run);
+        } else {
+            run();
+        }
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

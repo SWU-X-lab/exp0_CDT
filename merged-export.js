@@ -1,7 +1,7 @@
 /*
- * CDT 合并版 · 合并导出
+ * exp0_CDT · 合并导出
  * ------------------------------------------------------------------
- * 两个任务各自跑完后，本模块在外壳页（index.html?phase=done）执行：
+ * 第二个任务跑完、结束语界面显示后，本模块在外壳页（index.html?phase=done）执行：
  *   1) 读取会话里两个任务暂存的 workbook（base64）与原始试次行；
  *   2) 合成一个 xlsx：
  *        · Session Info   —— 组别、组别含义、统一编号、反应映射、任务顺序、各任务试次数
@@ -80,9 +80,12 @@
             { '字段': '组别含义', '值': s.group === 1 ? M.GROUP_LABELS[1]
                                           : s.group === 2 ? M.GROUP_LABELS[2]
                                           : '0 = 调试组（默认顺序 traditional → compare，不上传云端）' },
+            { '字段': '组别字母（T/C）', '值': M.groupLetter(s.group) || '（调试组无 T/C）' },
             { '字段': 'SubjectID（统一匿名编号）', '值': s.subjectID },
+            { '字段': 'SubjectID 生成规则', '值': '组别字母 T/C + 左右映射字母 L/R + 5 位随机数字；调试组固定 1111' },
             { '字段': 'ParticipantCode（研究编号）', '值': s.participantCode || '（留空）' },
             { '字段': 'ResponseMapping（反应映射）', '值': s.responseMapping || '（调试组未指定）' },
+            { '字段': '反应映射字母（L/R）', '值': M.mappingLetter(s.responseMapping) || '（未指定）' },
             { '字段': '任务运行顺序', '值': s.order.map(t => M.TASKS[t].label).join(' → ') },
             { '字段': '任务 1', '值': taskDesc(s.order[0], 1) },
             { '字段': '任务 2', '值': taskDesc(s.order[1], 2) },
@@ -257,13 +260,13 @@
             global.XLSX.utils.book_append_sheet(wb, allTrialsSheet(s, wbs), 'All Trials');
             appendTaskSheets(wb, s, wbs);
 
-            const fileName = (s.group === 0 ? 'DEBUG_' : '') + 'CDT_merged_' + s.subjectID + '.xlsx';
+            const fileName = (s.group === 0 ? 'DEBUG_' : '') + 'exp0_CDT_' + s.subjectID + '.xlsx';
             const info = downloadWorkbook(wb, fileName);
             setStatus('done-local-status',
                 '本地 Excel：已生成 ' + info.fileName + '（' + info.sheetCount + ' 个 sheet，' +
                 info.size + ' 字节）。若未自动下载，请点击下方链接。');
         } catch (e) {
-            console.error('[CDT merged] Excel export failed:', e);
+            console.error('[exp0_CDT] Excel export failed:', e);
             setStatus('done-local-status', '本地 Excel：合并导出失败（' + e.message + '），请联系主试。');
             return;
         }

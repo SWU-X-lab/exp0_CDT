@@ -26,7 +26,7 @@ function eventTarget(fields = {}) {
 
 function load(entry = 'index.html', options = {}) {
     const html = fs.readFileSync(path.join(root, entry), 'utf8');
-    assert.match(html, /<script src="exp1_fcdt_traditional\.js\?v=20261201-merged1"><\/script>/);
+    assert.match(html, /<script src="exp1_fcdt_traditional\.js\?v=20261201-exp0cdt1"><\/script>/);
     const elements = {};
     const draw = new Proxy({}, { get: () => () => {} });
     const autoDownloads = [];

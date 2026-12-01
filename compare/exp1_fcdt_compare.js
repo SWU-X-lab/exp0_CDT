@@ -1249,7 +1249,7 @@ function nextBlock() {
 // 仅去掉 tired / attention 量表字段的回填。
 async function finishExperiment(completedNormally = true) {
     if (experimentPhase === 'upload' || experimentPhase === 'finished') return;
-    // === CDT 合并版钩子：由外壳启动时，本任务只暂存数据、不单独导出/上传 ===
+    // === exp0_CDT 合并钩子：由外壳启动时，本任务只暂存数据、不单独导出/上传 ===
     const CDT_MERGED = !!(window.CDTMerged && window.CDTMerged.isMerged());
     switchScreen('upload');
     experimentPhase = 'upload';
@@ -1329,7 +1329,10 @@ async function finishExperiment(completedNormally = true) {
         }
     }
 
+    // 合并模式：子程序自己的「实验结束」界面不显示。结束语只在第二个任务完成后
+    // 由外壳 index.html?phase=done 统一显示。
     setTimeout(() => {
+        if (CDT_MERGED) return;
         switchScreen('finished');
         experimentPhase = 'finished';
     }, 2000);
@@ -1345,7 +1348,7 @@ async function finishExperiment(completedNormally = true) {
         }
     }
 
-    // === CDT 合并版钩子：记录本任务完成，进入下一个任务（或回到外壳合并导出）===
+    // === exp0_CDT 合并钩子：记录本任务完成，进入下一个任务（或回到外壳合并导出）===
     if (CDT_MERGED) {
         window.CDTMerged.finishTask(stimData);
         return;
@@ -1704,7 +1707,7 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 let lastExport = null;   // { url, fileName, size }
 
 function saveWorkbookFile(wb, fileName) {
-    // === CDT 合并版钩子：本任务不单独下载 Excel，只暂存到会话 ===
+    // === exp0_CDT 合并钩子：本任务不单独下载 Excel，只暂存到会话 ===
     // 直接打开本目录页面时 isMerged() 为 false，下面这段不会执行，行为与源版本一致。
     if (window.CDTMerged && window.CDTMerged.isMerged()) {
         window.CDTMerged.saveWorkbook(wb, fileName);
