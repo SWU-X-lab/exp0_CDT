@@ -41,9 +41,9 @@ const prefs = {
     setSizes: [4, 6],
     studyDurations: [250],                       // ms，compare 版本仅一个呈现时长条件
     change: [0, 1],                              // 0 = no-change，1 = change
-    numBlocks: 4,
+    numBlocks: 3,
     numTrials: 20,
-    nEachCondition: 40,      // 每个 set size 40 trial（change / no-change 各 20）
+    nEachCondition: 30,      // 每个 set size 30 trial（change / no-change 各 15），共 60 次
     nPractice: 8,            // 调试练习 8 trial：2 set size × 2 change × 2
     ITI: 500,                // ms（恒定，不随条件变化）
     retentionInterval: 1000, // ms（恒定，不随条件变化）
@@ -70,7 +70,7 @@ let runtimeBreakLength = prefs.breakLength;
 // 实验名称：与 exp1_clt 同规则，用于
 //   1) 导出文件名   exp1_fcdt_<SubjectID>.xlsx
 //   2) 数据中的 experimentType / ExperimentType 字段
-const EXPERIMENT_NAME = 'exp1_fcdt_compare';
+const EXPERIMENT_NAME = 'compare';
 const EXPERIMENT_VERSION = 'cdt_compare_spatial_v2';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
@@ -234,8 +234,10 @@ async function startExperiment() {
     // 组别：CDT 两个版本的先后顺序（被试间变量），只接受 0 / 1 / 2（0 为调试）。
     // HTML 侧已用 pattern="[12]" + required 做第一层拦截，这里再显式校验一次：
     // 一是兜住全角数字与粘贴带空格的情况，二是把合法取值告诉被试（页面上不写）。
+    const mergedSession = window.CDTMerged && window.CDTMerged.isMerged()
+        ? window.CDTMerged.readSession() : null;
     const subGroupValue = readSubGroup();
-    if (!/^[012]$/.test(subGroupValue)) {
+    if (!mergedSession && !/^[012]$/.test(subGroupValue)) {
         alert('组别填写有误，请按主试安排填写：\n' + GROUP_LABELS[1] + '\n' + GROUP_LABELS[2]);
         const subGroupInput = document.getElementById('subGroup');
         if (subGroupInput && subGroupInput.focus) subGroupInput.focus();
@@ -250,9 +252,9 @@ async function startExperiment() {
     p.subPhone = '';
     // 留空仍生成匿名编号；需要跨任务配对时，使用主试发放的同一码。
     const code = participantCodeInput ? participantCodeInput.value : '';
-    p.debugMode = subGroupValue === '0';
-    const selectedMapping = responseMappingInput.value;
-    if (!(p.debugMode && !selectedMapping) &&
+    p.debugMode = mergedSession ? !!mergedSession.debugMode : subGroupValue === '0';
+    const selectedMapping = mergedSession ? mergedSession.responseMapping : responseMappingInput.value;
+    if (!mergedSession && !(p.debugMode && !selectedMapping) &&
         !Object.hasOwn(RESPONSE_MAPPINGS, selectedMapping)) {
         alert('请由主试按分配表为本被试选择反应映射。');
         responseMappingInput.focus();
@@ -265,21 +267,23 @@ async function startExperiment() {
         participantCodeInput.focus();
         return;
     }
-    p.subjectID = !p.debugMode && code ? code : generateSubjectID(subGroupValue);
+    p.subjectID = mergedSession ? mergedSession.subjectID
+        : (!p.debugMode && code ? code : generateSubjectID(subGroupValue));
     if (subjectIDInput) subjectIDInput.value = p.subjectID;
     p.rndSeed = seedFromSubjectID(p.subjectID);
     // 正式和调试均保留本地 Excel；调试不访问远端存储。
     p.saveLocal = true;
 
     if (p.debugMode) {
-        // 调试模式：不跑练习，8 试次分 2 组、每组 4 试次；4 试次后显示与正式实验
-        // 相同的 block 间休息与正确率，倒计时未结束也可按 SPACE 跳过。
-        runtimeNumBlocks = 2;
-        runtimeNumTrials = 4;
+        // 调试模式不跑练习，24 个正式试次分 3 个 block，每个 block 8 次。
+        runtimeNumBlocks = 3;
+        runtimeNumTrials = 8;
         runtimeBreakLength = prefs.breakLength;
-        p.subjectID = '1111';   // 字符串，与正式编号同类型，文件名拼接结果一致
-        p.rndSeed = 1111;
-        if (subjectIDInput) subjectIDInput.value = '1111';
+        if (!mergedSession) {
+            p.subjectID = '00000';
+            p.rndSeed = seedFromSubjectID(p.subjectID);
+            if (subjectIDInput) subjectIDInput.value = '00000';
+        }
     }
 
     seedRandom(p.rndSeed);
@@ -295,6 +299,12 @@ async function startExperiment() {
     // 调试模式不请求 Pointer Lock / 全屏：浏览器权限弹窗或 pointerlockchange
     // 等待可能使短流程看起来卡死；调试时使用普通 mousemove 增量即可完成测试。
     let fullscreenPromise = null;
+    // 正式与调试模式均请求全屏；必须由本次开始按钮的用户交互触发。
+    try {
+        if (document.documentElement.requestFullscreen) {
+            fullscreenPromise = document.documentElement.requestFullscreen();
+        }
+    } catch (err) { console.warn('Fullscreen denied.', err); }
     if (!p.debugMode) {
         if (!canvas.requestPointerLock) {
             alert('当前浏览器不支持鼠标指针锁定，请使用最新版 Chrome 或 Edge。实验未开始。');
@@ -307,11 +317,6 @@ async function startExperiment() {
             alert('无法锁定鼠标指针，请允许浏览器锁定鼠标后重试。实验未开始。');
             return;
         }
-        try {
-            if (document.documentElement.requestFullscreen) {
-                fullscreenPromise = document.documentElement.requestFullscreen();
-            }
-        } catch (err) { console.warn('Fullscreen denied.', err); }
         if (lockPromise && typeof lockPromise.then === 'function') {
             try { await lockPromise; } catch (err) {
                 alert('浏览器未允许锁定鼠标指针，实验未开始。请重新点击开始并允许锁定。');
@@ -692,6 +697,7 @@ function prepareProbeChange(condition, row) {
     const colorDraw = random();
     if (condition.change !== 1) {
         row.changeItem = row.origColorIdx = row.probeColorIdx = null;
+        row.changeColorRGB = null;
         return true;
     }
     const candidates = activeLocs
@@ -706,6 +712,7 @@ function prepareProbeChange(condition, row) {
     row.changeItem = item;
     row.origColorIdx = origColor;
     row.probeColorIdx = newColorPool[Math.floor(colorDraw * newColorPool.length)];
+    row.changeColorRGB = JSON.stringify(colors_9[row.probeColorIdx]);
     row.changeSide = locationSide(activeLocs[item].x);
     row.congruency = row.changeSide === row.correctClickSide ? 'congruent' : 'incongruent';
     return true;
@@ -859,14 +866,18 @@ function assignBalancedChangeSides(trials, sideSeed) {
         if (!pools.has(key)) pools.set(key, []);
         pools.get(key).push(trial);
     }
+    let oddPoolExtraSide = (state & 1) === 0 ? 'left' : 'right';
     for (const cell of pools.values()) {
-        if (cell.length % 2 !== 0) throw new Error('每个条件的 change 试次数必须为偶数。');
+        // 奇数条件的额外试次在不同 set size 间交替分配，保证全体 change 试次左右平衡。
         for (let i = cell.length - 1; i > 0; i--) {
             state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
             const j = Math.floor((state / 0x100000000) * (i + 1));
             [cell[i], cell[j]] = [cell[j], cell[i]];
         }
-        cell.forEach((trial, i) => { trial.plannedChangeSide = i < cell.length / 2 ? 'left' : 'right'; });
+        const half = Math.floor(cell.length / 2);
+        const leftCount = cell.length % 2 === 0 ? half : half + (oddPoolExtraSide === 'left' ? 1 : 0);
+        cell.forEach((trial, i) => { trial.plannedChangeSide = i < leftCount ? 'left' : 'right'; });
+        if (cell.length % 2) oddPoolExtraSide = oddPoolExtraSide === 'left' ? 'right' : 'left';
     }
 }
 
@@ -889,22 +900,19 @@ function buildFormalTrials() {
     return trials;
 }
 
-// 调试模式试次计划：8 试次 = 2 组 × 4 试次；每组内 2 set size × 2 change 各 1 次，
-// 全场每种实验条件 2 trial，change/no-change 各半、SS4/SS6 各半。
-// 使用专属随机流，保证与练习是否执行无关、同一被试可复现。
+// 调试模式共 24 个正式试次：4 种 set size × change 条件各 6 次，随机分为 3 个 block。
+// 每个 block 恰好 8 次；生成总数必须与运行时切分一致，避免尾部试次未执行。
 function buildDebugTrials() {
     seedRandom(p.rndSeed + 7919);
     const trials = [];
-    for (let block = 0; block < 2; block++) {
-        const cell = [];
-        for (let ss of prefs.setSizes) {
-            for (let ch of prefs.change) {
-                cell.push({ setSize: ss, studyDuration: prefs.studyDurations[0], change: ch });
+    for (let ss of prefs.setSizes) {
+        for (let ch of prefs.change) {
+            for (let i = 0; i < 6; i++) {
+                trials.push({ setSize: ss, studyDuration: prefs.studyDurations[0], change: ch });
             }
         }
-        shuffleArray(cell);
-        trials.push(...cell);
     }
+    shuffleArray(trials);
     assignBalancedChangeSides(trials, p.rndSeed ^ 0x5A17C0DE);
     return trials;
 }
@@ -934,8 +942,10 @@ function verifyFormalTrials(trials) {
         for (let duration of prefs.studyDurations) {
             const ck = ss + '|' + duration;
             if (condCounts.get(ck) !== prefs.nEachCondition) countsValid = false;
-            if (sideCounts.get(ck + '|left') !== nPerChange / 2 ||
-                sideCounts.get(ck + '|right') !== nPerChange / 2) sidesValid = false;
+            const left = sideCounts.get(ck + '|left') || 0;
+            const right = sideCounts.get(ck + '|right') || 0;
+            // change 数为奇数时无法完全对半；要求左右总体最多相差 1 次。
+            if (left + right !== nPerChange || Math.abs(left - right) > 1) sidesValid = false;
             for (let ch of prefs.change) {
                 if (cellCounts.get(ck + '|' + ch) !== nPerChange) countsValid = false;
             }
@@ -977,7 +987,7 @@ let resumeStartBlock = 1;
 
 function startFormal() {
     allFormalTrials = p.debugMode ? buildDebugTrials() : buildFormalTrials();
-    // 调试计划只有 8 试次，不适用正式实验的 80 试次自检。
+    // 调试计划为 24 试次；正式计划为 60 试次，均由 prefs 与 block 参数保证完整切分。
     if (!p.debugMode && !verifyFormalTrials(allFormalTrials)) {
         endInterruptedSession('formal_schedule_invalid');
         return;
@@ -1162,6 +1172,12 @@ function blockAccuracyPct(blockNo) {
     return Math.round(rows.reduce((s, d) => s + d.accuracy, 0) / rows.length * 100);
 }
 
+function taskAccuracyPct() {
+    const rows = stimData.filter(d => d.TrialStatus !== 'interrupted');
+    if (rows.length === 0) return null;
+    return Math.round(rows.reduce((s, d) => s + d.accuracy, 0) / rows.length * 100);
+}
+
 function endBlock() {
     const blockAcc = blockAccuracyPct(currentBlock);
 
@@ -1196,7 +1212,10 @@ function endBlock() {
 function showFinalAccuracyScreen(blockAcc) {
     switchScreen('final-accuracy');
     experimentPhase = 'ending_wait';
-    document.getElementById('final-acc').innerText = `本组正确率为 ${blockAcc}%`;
+    const taskAcc = taskAccuracyPct();
+    document.getElementById('final-acc').innerText = blockAcc === null ? '本组暂无有效试次' : `本组正确率为 ${blockAcc}%`;
+    const taskAccuracyEl = document.getElementById('final-task-acc');
+    if (taskAccuracyEl) taskAccuracyEl.innerText = taskAcc === null ? '本任务暂无有效试次' : `本任务总正确率为 ${taskAcc}%`;
 }
 
 function showBreakScreen(blockAcc) {
@@ -1569,6 +1588,7 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'ChangeItem',                    get: (d) => exportNum(d.changeItem) },
     { header: 'OrigColorIdx',                  get: (d) => exportNum(d.origColorIdx) },
     { header: 'ProbeColorIdx',                 get: (d) => exportNum(d.probeColorIdx) },
+    { header: 'ChangeColorRGB',    text: true, get: (d) => d.changeColorRGB },
     { header: 'ItemLocs',          text: true, get: (d) => d.itemLocs },
     { header: 'ItemColors',        text: true, get: (d) => d.itemColors },
     // --- circle 版追加列（append-only，不改动上方既有列顺序）---
@@ -1591,12 +1611,13 @@ const TRIAL_EXPORT_COLUMNS = [
 // 列名即 buildKRow 返回的字段名，此处只负责「固定顺序 + 统一类型」
 const K_EXPORT_COLUMNS = [
     'SubjectID', 'SessionID', 'ExperimentVersion', 'ExperimentType', 'Order', 'SetSize', 'StudyDuration', 'Condition',
+    'ResponseMapping', 'Congruency',
     'TotalTrials', 'ValidTrials', 'TimeoutTrials', 'TimeoutExclusionRate',
     'CorrectTrials', 'Accuracy_Exclude',
     'NChange', 'NNoChange', 'HitCount', 'FalseAlarmCount',
     'HitRate', 'FalseAlarmRate', 'K', 'MeanRT', 'InterruptedTrials'
 ];
-const K_TEXT_COLUMNS = new Set(['SubjectID', 'SessionID', 'ExperimentVersion', 'ExperimentType', 'Condition']);
+const K_TEXT_COLUMNS = new Set(['SubjectID', 'SessionID', 'ExperimentVersion', 'ExperimentType', 'Condition', 'ResponseMapping', 'Congruency']);
 
 function kSheetFromRows(rows) {
     const data = rows.map(r => {
@@ -1656,15 +1677,34 @@ function downloadXLSX() {
     const kSheet = kSheetFromRows(kData);
 
     // ============================================================
-    //  Sheet 3: Summary SetSize（3 行，每个 set size 跨全部呈现时长）
-    //  单独成表的原因：这类行没有单一 StudyDuration，若留在 K Values 里
-    //  会把该列变成「数字 + '汇总'」的混合列，R 读入后整列变成字符型，
-    //  GLM 里就没法当连续自变量用了。
+    //  Sheet 3: Summary SetSize（跨呈现时长汇总，并列出映射 × congruency 分层）
+    //  先保留每个 set size 的全体汇总行；再按 set size × response mapping ×
+    //  congruency 输出分层行。分层行以有效 change 试次计算正确率和正确反应时，
+    //  K / Hit / False Alarm 等需要 change 与 no-change 两类试次的指标留空。
+    //  单独成表以避免 StudyDuration 混合数值和文本，影响后续统计建模。
     // ============================================================
     const summaryData = [];
     for (const ss of sortedSetSizes) {
         const rows = stimData.filter(d => Number(d.setSize) === ss);
-        summaryData.push(buildKRow(ss, '汇总', rows));
+        summaryData.push({ ...buildKRow(ss, '汇总', rows), ResponseMapping: '汇总', Congruency: '汇总' });
+        for (const mapping of ['change-left', 'change-right']) {
+            for (const congruency of ['congruent', 'incongruent']) {
+                const stratum = rows.filter(d => d.responseMapping === mapping &&
+                    d.congruency === congruency && Number(d.isChange) === 1);
+                const summary = buildKRow(ss, '汇总', stratum);
+                summary.ResponseMapping = mapping;
+                summary.Congruency = congruency;
+                summary.NChange = summary.ValidTrials;
+                summary.NNoChange = 0;
+                summary.HitCount = stratum.filter(d => isCountedTrial(d) && d.accuracy === 1).length;
+                summary.HitRate = summary.ValidTrials > 0
+                    ? (summary.HitCount / summary.ValidTrials).toFixed(4) : '';
+                summary.FalseAlarmCount = '';
+                summary.FalseAlarmRate = '';
+                summary.K = '';
+                summaryData.push(summary);
+            }
+        }
     }
     const summarySheet = kSheetFromRows(summaryData);
 
@@ -1689,7 +1729,7 @@ function downloadXLSX() {
 
     // 文件名规则与 exp1_clt 完全一致：实验名称_被试编号（如 exp1_fcdt_0701231234.xlsx）
     // SubjectID 为字符串（身份证后 6 位 + 手机后 4 位），保留前导 0
-    const fileName = EXPERIMENT_NAME + '_' + p.subjectID + '.xlsx';
+    const fileName = (p.debugMode ? 'DEBUG_' : '') + 'cdt_' + EXPERIMENT_NAME + '_' + p.subjectID + '.xlsx';
     console.log('[' + EXPERIMENT_NAME + '] 导出模式=' + (p.debugMode ? '调试' : '正式') +
         ' 被试编号=' + p.subjectID + ' 文件名=' + fileName);
     saveWorkbookFile(wb, fileName);

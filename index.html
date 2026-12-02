@@ -20,43 +20,39 @@
 
 <body>
 
-    <!-- 1. 填写界面：字段与 cdt_compare 完全一致（组别 + 反应映射 + 研究编号 + 匿名编号）。
-         组别含义：1（T 组）= 先做 traditional 版，2（C 组）= 先做 compare 版。 -->
+    <!-- 1. 填写界面：被试只填写组别（T/C）和类型（L/R）。
+         T 组 = 先做 traditional 版；C 组 = 先做 compare 版。
+         L/R 仍映射到原程序的 change-left/change-right，实验内部逻辑不变。 -->
     <div id="setup-phase" class="screen">
         <div class="card">
             <h1>exp0_CDT</h1>
-            <p class="subtitle">本实验包含 traditional 版与 compare 版两个任务；请按主试分配填写组别及反应映射；研究编号选填</p>
+            <p class="subtitle">本次实验分为两部分，请全程不要退出全屏，认真阅读指导语完成实验</p>
 
             <form id="setup-form">
                 <div class="form-group">
-                    <label for="subGroup">组别 (Group)</label>
-                    <input type="text" id="subGroup" inputmode="numeric" maxlength="1"
-                           pattern="[012]" placeholder="1=先做traditional版（T组）；2=先做compare版（C组）" required>
-                </div>
-                <div class="form-group">
-                    <label for="responseMapping">反应映射（主试指定）</label>
-                    <select id="responseMapping">
-                        <option value="">请选择</option>
-                        <option value="change-left">左</option>
-                        <option value="change-right">右</option>
+                    <label for="subGroup">组别</label>
+                    <select id="subGroup" required>
+                        <option value="" selected disabled>请选择</option>
+                        <option value="T">T</option>
+                        <option value="C">C</option>
                     </select>
                 </div>
                 <div class="form-group">
-                    <label for="participantCode">研究编号（选填）</label>
-                    <input type="text" id="participantCode" maxlength="64" autocomplete="off" spellcheck="false"
-                           placeholder="填主试发放的随机编号，请勿填写个人信息">
+                    <label for="responseMapping">类型</label>
+                    <select id="responseMapping" required>
+                        <option value="" selected disabled>请选择</option>
+                        <option value="L">L（左）</option>
+                        <option value="R">R（右）</option>
+                    </select>
                 </div>
                 <div class="form-group">
-                    <label for="subjectID">匿名被试编号 (Subject ID)</label>
-                    <input type="text" id="subjectID" readonly placeholder="开始实验后自动生成">
+                    <label for="subjectID">被试编号</label>
+                    <input type="text" id="subjectID" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="选择组别和类型后自动生成">
                 </div>
 
                 <button type="button" id="start-btn" class="btn primary">开始实验</button>
             </form>
 
-            <p id="shell-order-hint" class="start-hint">
-                两个任务将按组别依次进行，全部完成后出现结束语并合并为一个 Excel 一起导出。
-            </p>
         </div>
     </div>
 

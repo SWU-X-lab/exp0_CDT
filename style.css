@@ -112,6 +112,8 @@ body {
     color: var(--text-dim);
     margin-bottom: 30px;
     font-size: 14px;
+    text-align: justify;
+    text-align-last: justify;
 }
 
 /* 表单样式 */

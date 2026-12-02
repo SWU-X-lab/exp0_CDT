@@ -25,7 +25,7 @@
     // 服务器上 vwm_data 表已存在的基础字段（与 cdt_traditional 的降级白名单一致）。
     // 完整行上传失败时用它做一次降级重试，并在结束页明确提示，不静默丢弃数据。
     const BASE_COLUMNS = [
-        'subjectID', 'sessionID', 'experimentVersion', 'subName', 'subGender', 'subAge', 'subIdCard', 'subPhone',
+        'subjectID', 'sessionID', 'experimentVersion',
         'block', 'trial', 'TrialGlobal', 'setSize', 'studyDuration', 'studyDurationActual',
         'isChange', 'experimentType', 'subGroup', 'Order',
         'rt', 'response', 'responseLabel', 'accuracy', 'correctResponse', 'correctResponseLabel',
@@ -55,7 +55,15 @@
         const rows = [];
         for (let i = 0; i < s.order.length; i++) {
             const task = s.order[i];
-            const trials = (s.tasks[task] && s.tasks[task].trials) || [];
+            const taskSession = s.tasks[task] || {};
+            // 合并会话仅保存 workbook 与 trialCount；从暂存 workbook 的 Trial Data sheet
+            // 读取原始长表，避免错误依赖未写入 localStorage 的 tasks[task].trials。
+            let trials = [];
+            if (taskSession.workbookB64 && global.XLSX) {
+                const taskWb = global.XLSX.read(taskSession.workbookB64, { type: 'base64' });
+                const trialSheet = taskWb.Sheets['Trial Data'];
+                if (trialSheet) trials = global.XLSX.utils.sheet_to_json(trialSheet, { defval: null });
+            }
             for (let j = 0; j < trials.length; j++) {
                 const r = Object.assign({}, trials[j]);
                 r.subjectID = s.subjectID;
@@ -71,7 +79,7 @@
     function sessionInfoSheet(s) {
         const taskDesc = function (task, pos) {
             const t = s.tasks[task] || {};
-            const n = Array.isArray(t.trials) ? t.trials.length : 0;
+            const n = Number.isFinite(Number(t.trialCount)) ? Number(t.trialCount) : 0;
             return pos + '. ' + M.TASKS[task].label + '（' + M.TASKS[task].experiment + '），正式试次 ' + n + ' 行';
         };
         const rows = [
@@ -82,8 +90,7 @@
                                           : '0 = 调试组（默认顺序 traditional → compare，不上传云端）' },
             { '字段': '组别字母（T/C）', '值': M.groupLetter(s.group) || '（调试组无 T/C）' },
             { '字段': 'SubjectID（统一匿名编号）', '值': s.subjectID },
-            { '字段': 'SubjectID 生成规则', '值': '组别字母 T/C + 左右映射字母 L/R + 5 位随机数字；调试组固定 1111' },
-            { '字段': 'ParticipantCode（研究编号）', '值': s.participantCode || '（留空）' },
+            { '字段': 'SubjectID 生成规则', '值': '组别字母 T/C + 左右映射字母 L/R + 5 位随机数字；调试组固定 00000' },
             { '字段': 'ResponseMapping（反应映射）', '值': s.responseMapping || '（调试组未指定）' },
             { '字段': '反应映射字母（L/R）', '值': M.mappingLetter(s.responseMapping) || '（未指定）' },
             { '字段': '任务运行顺序', '值': s.order.map(t => M.TASKS[t].label).join(' → ') },

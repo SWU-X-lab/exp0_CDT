@@ -73,7 +73,7 @@ function load(entry = 'index.html', options = {}) {
     });
     vm.runInContext(js + `
         globalThis.hooks = {
-            buildKRow, kSheetFromRows, buildFormalTrials, seedFromParticipantID, startFormal, finishExperiment,
+            buildKRow, kSheetFromRows, buildFormalTrials, buildDebugTrials, verifyFormalTrials, seedFromParticipantID, startFormal, finishExperiment,
             snapshot() { return { p, currentTrial, experimentPhase, stimData }; },
             testProbe() {
                 currentTrial = 0; currentBlock = runtimeNumBlocks; trialData = { isChange: 1, block: currentBlock, setSize: 4, studyDuration: 250 };
@@ -119,13 +119,28 @@ test('空分母和全虚报导出空白，真实零仍是数值', () => {
     for (const key of ['HitRate','FalseAlarmRate','K','Accuracy_Exclude']) assert.equal(none[key], null);
 });
 
+test('调试模式 24 次分为 3 个 block，每个条件 6 次且结构完整', async () => {
+    const {a, elements} = load();
+    elements.subGroup.value = '0';
+    await elements['start-btn'].emit('click');
+    const counts = a.buildDebugTrials().reduce((map, row) => {
+        const key = row.setSize + '|' + row.change;
+        map[key] = (map[key] || 0) + 1;
+        return map;
+    }, {});
+    assert.equal(Object.values(counts).reduce((x, y) => x + y, 0), 24);
+    assert.deepEqual(Object.values(counts).sort(), [6, 6, 6, 6]);
+    assert.equal(a.snapshot().p.debugMode, true);
+});
+
 test('两个实际 HTML 入口均可开始，调试结束只导出本地文件', async () => {
     for (const name of ['index.html', 'exp1_fcdt_traditional.html']) {
         const {a, elements, document, window, calls} = load(name);
         elements.subGroup.value = '0';
         await elements['start-btn'].emit('click');
         assert.equal(a.snapshot().experimentPhase, 'instructions');
-        assert.equal(a.snapshot().p.subjectID, '1111');
+        assert.equal(a.snapshot().p.subjectID, '00000');
+        assert.equal(a.snapshot().stimData.length, 0);
         a.testProbe();
         let exported = 0;
         a.stubLocalExport(() => { exported++; });
@@ -179,7 +194,7 @@ test('未失焦时真实超时口径仍保留', async () => {
     assert.equal(row.CountedInK, 0);
 });
 
-test('同一码跨会话可配对，完整种子与 80 个试次条件顺序可复现', async () => {
+test('同一码跨会话可配对，完整种子与 60 个试次条件顺序可复现', async () => {
     const left = load(), right = load();
     for (const f of [left, right]) {
         f.elements.participantCode.value = 'Study_A1-Z';
@@ -192,7 +207,7 @@ test('同一码跨会话可配对，完整种子与 80 个试次条件顺序可�
     assert.equal(seed, right.a.snapshot().p.rndSeed);
     assert.notEqual(seed, left.a.seedFromParticipantID('Study_A1-x'));
     const sequence = JSON.stringify(left.a.buildFormalTrials());
-    assert.equal(JSON.parse(sequence).length, 80);
+    assert.equal(JSON.parse(sequence).length, 60);
     assert.equal(sequence, JSON.stringify(right.a.buildFormalTrials()));
     assert.notEqual(left.a.buildKRow(4, 250, []).SessionID, right.a.buildKRow(4, 250, []).SessionID);
 });

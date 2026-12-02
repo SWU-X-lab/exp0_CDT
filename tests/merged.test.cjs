@@ -98,12 +98,15 @@ test('组别 2：先 compare 版，再 traditional 版（C 组）', () => {
     assert.match(s.subjectID, /^CR\d{5}$/);
 });
 
-test('组别 0（调试）：沿用默认顺序、固定编号 1111、不上传', () => {
+test('组别 0（调试）：使用 00000 并按 assignedGroup 决定任务顺序', () => {
     assert.deepEqual(M.orderForGroup(0), ['traditional', 'compare']);
     assert.equal(M.groupLetter(0), '');
-    const s = M.createSession({ group: 0, responseMapping: '' });
-    assert.equal(s.subjectID, '1111');
-    assert.deepEqual(s.order, ['traditional', 'compare']);
+    for (const assignedGroup of [1, 2]) {
+        const s = M.createSession({ group: 0, debugMode: true, assignedGroup, responseMapping: '' });
+        assert.equal(s.subjectID, '00000');
+        assert.deepEqual(s.order, assignedGroup === 1
+            ? ['traditional', 'compare'] : ['compare', 'traditional']);
+    }
 });
 
 test('组别合法性与新含义文案（含 T/C）', () => {
@@ -137,24 +140,24 @@ test('新编号规则：T/C + L/R + 5 位随机数字，四种组合均正确', 
     assert.equal(M.mappingLetter('change-left'), 'L');
     assert.equal(M.mappingLetter('change-right'), 'R');
     assert.equal(M.mappingLetter(''), '');
-    assert.equal(M.generateSubjectID(0, 'change-left'), '1111');
+    assert.equal(M.generateSubjectID(0, 'change-left'), '00000');
     assert.doesNotMatch(M.generateSubjectID(1, 'change-left'), /^1_/);  // 旧格式已废弃
 });
 
-test('未填研究编号：按新规则自动生成统一编号', () => {
-    const s = M.createSession({ group: 1, responseMapping: 'change-left' });
-    assert.match(s.subjectID, /^TL\d{5}$/);
-    assert.equal(s.participantCode, '');
-    // 统一编号长度 7，符合两个源版本对「研究编号」的校验（6–64 位、字母数字开头）
-    assert.equal(M.isValidParticipantCode(s.subjectID), true);
-});
-
-test('填了合法研究编号：两个任务都以它作为 subjectID（跨任务配对）', () => {
-    const s = M.createSession({ group: 2, participantCode: 'ABC123def', responseMapping: 'change-right' });
-    assert.equal(s.subjectID, 'ABC123def');
-    assert.equal(M.isValidParticipantCode('ABC123def'), true);
-    assert.equal(M.isValidParticipantCode('ab'), false);
-    assert.equal(M.isValidParticipantCode('_abc123'), false);
+test('首页选择映射到原有内部组别和反应映射值', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const shell = fs.readFileSync(path.join(ROOT, 'shell.js'), 'utf8');
+    assert.match(html, /value="T"/);
+    assert.match(html, /value="C"/);
+    assert.match(html, /value="L"/);
+    assert.match(html, /value="R"/);
+    assert.match(shell, /groupLetter === 'T' \? '1' : groupLetter === 'C' \? '2'/);
+    assert.match(shell, /mappingLetter === 'L' \? 'change-left' : mappingLetter === 'R' \? 'change-right'/);
+    assert.match(shell, /M\.generateSubjectID\(v\.group, v\.mapping\)/);
+    assert.doesNotMatch(shell, /resolveSubjectID/);
+    assert.match(shell, /participantCode: ''/);
+    assert.match(shell, /M\.generateSubjectID\(group, mapping\)/);
+    assert.match(shell, /enteredID === '00000'/);
 });
 
 test('createSession 可复用外壳预览过的编号，保证显示与落库一致', () => {
@@ -171,7 +174,7 @@ test('会话读写、任务 URL、休息 URL 与结束 URL', () => {
     M.writeSession(s);
     const back = M.readSession();
     assert.equal(back.sessionId, s.sessionId);
-    assert.deepEqual(back.tasks.traditional, { done: false, workbookB64: '', trials: [], fileName: '', finishedAt: '' });
+    assert.deepEqual(back.tasks.traditional, { done: false, workbookB64: '', trialCount: 0, fileName: '', finishedAt: '' });
 
     const first = M.buildTaskUrl(s.order[0], 1, s.sessionId);
     assert.match(first, /^traditional\/index\.html\?merged=1&task=traditional&pos=1&sid=/);
@@ -213,12 +216,16 @@ test('外壳填写界面字段、新组别提示与 exp0_CDT 名称', () => {
     assert.match(html, /<title>exp0_CDT/);
     assert.match(html, /<h1>exp0_CDT<\/h1>/);
     assert.match(html, /id="subGroup"/);
+    assert.match(html, /value="T">T<\/option>/);
+    assert.match(html, /value="C">C<\/option>/);
     assert.match(html, /id="responseMapping"/);
-    assert.match(html, /value="change-left">左<\/option>/);
-    assert.match(html, /value="change-right">右<\/option>/);
-    assert.match(html, /id="participantCode"/);
+    assert.match(html, /value="L">L（左）<\/option>/);
+    assert.match(html, /value="R">R（右）<\/option>/);
+    // 首页显示自动生成并锁定的被试编号栏；主试可输入 00000 进入调试。
+    assert.doesNotMatch(html, /id="participantCode"/);
     assert.match(html, /id="subjectID"/);
-    assert.ok(html.includes('placeholder="1=先做traditional版（T组）；2=先做compare版（C组）"'));
+    assert.match(html, /组别（T\/C）/);
+    assert.match(html, /类型（L\/R）/);
     assert.doesNotMatch(html, /0=调试/);
     assert.doesNotMatch(html, /先做FCDT后CLT/);
     // 无个人身份信息输入框
@@ -339,9 +346,9 @@ test('正式组：强制 30 秒，倒计时内 SPACE 无效，结束后 SPACE �
 
 test('调试组：任务间休息可按 SPACE 立即跳过（与 block 间调试一致）', () => {
     resetStore();
-    const s = M.createSession({ group: 0, responseMapping: '' });
+    const s = M.createSession({ group: 0, debugMode: true, assignedGroup: 1, responseMapping: '' });
     M.writeSession(s);
-    assert.equal(s.subjectID, '1111');
+    assert.equal(s.subjectID, '00000');
     withRestMocks(s, (nodes, getKey) => {
         R.run();
         assert.equal(nodes['rest-countdown'].textContent, '30');
@@ -363,10 +370,12 @@ test('finishTask：任务 1 → 30 秒休息页；任务 2 → 结束语页', ()
     global.setTimeout = () => 0;   // 不真正跳转，只检查返回的 URL
     try {
         global.location = { search: '?merged=1&task=traditional&pos=1&sid=' + s.sessionId, href: '' };
+        M.saveWorkbook(global.XLSX.read(makeWorkbook('traditional', 1), { type: 'base64' }), 'traditional.xlsx');
         const u1 = M.finishTask([{ trial: 1 }]);
         assert.match(u1, /^between-rest\.html\?sid=/);
 
         global.location = { search: '?merged=1&task=compare&pos=2&sid=' + s.sessionId, href: '' };
+        M.saveWorkbook(global.XLSX.read(makeWorkbook('compare', 1), { type: 'base64' }), 'compare.xlsx');
         const u2 = M.finishTask([{ trial: 2 }]);
         assert.match(u2, /^index\.html\?phase=done&sid=/);
         const back = M.readSession();
@@ -414,7 +423,7 @@ test('合并表：Session Info / All Trials + 两任务各 4 个原 sheet', () =
     assert.equal(all.length, 7);   // traditional 3 + compare 4
     const tasks = new Set(all.map(r => r.Task));
     assert.deepEqual([...tasks].sort(),
-        ['exp1_fcdt_compare', 'exp1_fcdt_traditional']);
+        ['compare', 'traditional']);
     for (const r of all) {
         assert.equal(r.Order, 1);
         assert.equal(r.SubjectID, s.subjectID);
@@ -433,7 +442,7 @@ test('组别 2 时 sheet 前缀顺序与任务顺序一致', () => {
     assert.equal(wb.SheetNames[0], '1 Compare - Trial Data');
     assert.equal(wb.SheetNames[4], '2 Traditional - Trial Data');
     const all = global.XLSX.utils.sheet_to_json(E.allTrialsSheet(s, wbs));
-    assert.equal(all[0].Task, 'exp1_fcdt_compare');
+    assert.equal(all[0].Task, 'compare');
     assert.equal(all[0].Order, 2);
 });
 
@@ -443,12 +452,12 @@ test('组别 2 时 sheet 前缀顺序与任务顺序一致', () => {
 test('合并上传行合并两个任务试次，并带组别与 experimentType', () => {
     const s = fullSession(1);
     const rows = E.buildUploadRows(s);
-    assert.equal(rows.length, 5);   // traditional 2 + compare 3
+    assert.equal(rows.length, 7);   // 两个暂存 workbook 的 Trial Data 行：3 + 4
     for (const r of rows) {
         assert.equal(r.subjectID, s.subjectID);
         assert.equal(r.subGroup, 1);
         assert.equal(r.Order, 1);
-        assert.ok(/^exp1_fcdt_(traditional|compare)$/.test(r.experimentType));
+        assert.ok(/^(traditional|compare)$/.test(r.experimentType));
         assert.equal(r.Task, undefined);        // 不往云端塞表不存在的新列
         assert.equal(r.TaskOrder, undefined);
     }
@@ -501,7 +510,7 @@ test('run()：一个 Excel、只触发一次下载、上传合并行、清理会
 
     assert.equal(createdUrl, 1, '只生成一个 blob URL');
     assert.equal(clicks, 1, '只触发一次下载（两个任务不分别导出）');
-    assert.equal(uploaded.length, 5, '两个任务的数据一次性合并上传');
+    assert.equal(uploaded.length, 7, '两个任务的 Trial Data 一次性合并上传');
     assert.match(nodes['done-local-status'].textContent, /exp0_CDT_.*\.xlsx/);
     assert.match(nodes['done-local-status'].textContent, /10 个 sheet/);
     assert.match(nodes['done-cloud-status'].textContent, /已合并上传/);
@@ -528,7 +537,7 @@ test('调试组 run()：不上传云端，文件名带 DEBUG_ 前缀', async () 
         uploaded.push(...r); return { error: null }; } }) }) };
     await E.run();
     assert.equal(uploaded.length, 0);
-    assert.match(nodes['done-local-status'].textContent, /DEBUG_exp0_CDT_1111\.xlsx/);
+    assert.match(nodes['done-local-status'].textContent, /DEBUG_exp0_CDT_00000\.xlsx/);
     assert.match(nodes['done-cloud-status'].textContent, /调试组/);
 });
 
@@ -544,7 +553,7 @@ test('子程序与源版本只差「合并钩子 + 组别文案/文档 + 版本�
     const allowed = new Set([
         'index.html', 'exp1_fcdt_traditional.html', 'exp1_fcdt_compare.html',
         'exp1_fcdt_traditional.js', 'exp1_fcdt_compare.js',
-        'tests/regression.cjs', 'README.md'
+        'style.css', 'tests/regression.cjs', 'tests/data-quality.test.cjs', 'README.md'
     ]);
     for (const [sub, src] of pairs) {
         const a = path.join(ROOT, sub), b = path.join(SOURCE_ROOT, src);

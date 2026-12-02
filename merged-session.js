@@ -6,8 +6,8 @@
  * 职责：
  *   1) 定义「组别 → 两个任务运行顺序」的纯逻辑（可单独测试）；
  *   2) 生成并持久化一个跨页面会话，两个任务共用同一个匿名编号；
- *   3) 在子任务页面里把填写表单预填为外壳选定的值、改为「开始本任务」确认页；
- *   4) 把每个任务原本要下载的 Excel 暂存为 base64，并把原始试次行暂存，
+ *   3) 在子任务页面里预填外壳选定值，并直接进入任务指导语；
+ *   4) 把每个任务生成的 Excel 暂存为 base64，供最后在外壳合并导出；
  *      供最后在外壳合并成一个 Excel 一起导出；
  *   5) 第一个任务结束后跳到 30 秒强制休息页，第二个任务结束后才跳到结束语页。
  *
@@ -23,8 +23,8 @@
     const PARTICIPANT_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$/;
 
     const TASKS = Object.freeze({
-        traditional: { dir: 'traditional', label: 'traditional 版', experiment: 'exp1_fcdt_traditional' },
-        compare:     { dir: 'compare',     label: 'compare 版',     experiment: 'exp1_fcdt_compare' }
+        traditional: { dir: 'traditional', label: 'traditional 版', experiment: 'traditional' },
+        compare:     { dir: 'compare',     label: 'compare 版',     experiment: 'compare' }
     });
 
     // 组别含义：1（T 组）= 先做 traditional 版；2（C 组）= 先做 compare 版。
@@ -77,13 +77,12 @@
         return 'exp0cdt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     }
 
-    // 匿名编号自动生成规则（本次需求变更）：
-    //   组别字母 T/C + 左右映射字母 L/R + 5 位随机数字，例如 TL48291 / CR03517。
-    //   T 组 = 先做 traditional 版；C 组 = 先做 compare 版。
-    //   调试组 0 固定为 1111（沿用两个源版本），不按新规则生成。
+    // 匿名编号自动生成规则：组别字母 T/C + 类型字母 L/R + 5 位随机数字，
+    // 例如 TL48291 / CR03517。T/C 与 L/R 由首页选择后映射为原有内部值。
+    // 调试会话对外使用固定编号 00000；正式编号按组别和映射生成。
     function generateSubjectID(group, responseMapping) {
         const g = normalizeDigits(group);
-        if (g === '0') return '1111';
+        if (g === '0') return '00000';
         const gl = groupLetter(g) || 'T';
         const ml = mappingLetter(responseMapping) || 'L';
         let digits = '';
@@ -99,14 +98,14 @@
     // 该编号会作为 participantCode 传给两个子任务，两版都据此把 subjectID 设为同一个值。
     function resolveSubjectID(group, participantCode, responseMapping) {
         const g = normalizeDigits(group);
-        if (g === '0') return '1111';
+        if (g === '0') return '00000';
         const code = String(participantCode || '').trim();
         if (code && isValidParticipantCode(code)) return code;
         return generateSubjectID(g, responseMapping);
     }
 
     function blankTask() {
-        return { done: false, workbookB64: '', trials: [], fileName: '', finishedAt: '' };
+        return { done: false, workbookB64: '', trialCount: 0, fileName: '', finishedAt: '' };
     }
 
     function createSession(opts) {
@@ -117,13 +116,15 @@
             version: 1,
             sessionId: makeId(),
             group: group,
+            debugMode: !!o.debugMode,
+            assignedGroup: Number(o.assignedGroup || group),
             // 外壳把预览过的编号显式传入，保证界面显示与最终落库的是同一个值。
             subjectID: (typeof o.subjectID === 'string' && o.subjectID)
                         ? o.subjectID
                         : resolveSubjectID(group, o.participantCode, mapping),
             participantCode: String(o.participantCode || '').trim(),
             responseMapping: mapping,
-            order: orderForGroup(group),
+            order: orderForGroup(o.assignedGroup || group),
             tasks: { traditional: blankTask(), compare: blankTask() },
             createdAt: new Date().toISOString()
         };
@@ -185,7 +186,11 @@
     }
 
     function isMerged() {
-        return query().get('merged') === '1' && !!readSession();
+        const s = readSession();
+        const task = currentTask();
+        const pos = Number(query().get('pos') || 1);
+        return query().get('merged') === '1' && !!s && !!task &&
+            s.sessionId === query().get('sid') && s.order[pos - 1] === task;
     }
 
     // ---- 子任务结束时：暂存 workbook 与试次行 ----
@@ -210,8 +215,9 @@
         const task = currentTask();
         if (!s || !task) return;
         const pos = Number(query().get('pos') || 1);
+        if (!s.tasks[task].workbookB64) throw new Error('本任务工作簿尚未暂存，不能继续。');
         s.tasks[task].done = true;
-        s.tasks[task].trials = Array.isArray(trials) ? trials : [];
+        s.tasks[task].trialCount = Array.isArray(trials) ? trials.length : 0;
         s.tasks[task].finishedAt = new Date().toISOString();
         writeSession(s);
 
@@ -239,8 +245,7 @@
         const nextLabel = isLast ? '正在生成结束语并合并两个任务的数据…'
                                  : '即将进入两个任务之间的 ' + REST_SECONDS + ' 秒强制休息…';
         box.innerHTML =
-            '<h2 style="margin:0 0 16px;font-size:26px;">任务 ' + pos + '/2 已完成</h2>' +
-            '<p style="margin:0 0 8px;font-size:17px;">' + TASKS[task].label + ' 的数据已暂存，尚未单独导出。</p>' +
+            '<h2 style="margin:0 0 16px;font-size:26px;">' + (pos === 1 ? '第一个任务已完成' : '两个任务已完成') + '</h2>' +
             '<p style="margin:0;font-size:17px;">' + nextLabel + '</p>';
     }
 
@@ -292,24 +297,11 @@
             }
         }
 
-        const btn = doc.getElementById('start-btn');
-        if (btn) btn.textContent = '开始本任务（' + pos + '/2）';
-
-        const card = doc.querySelector('#setup-phase .card');
-        if (card) {
-            const info = doc.createElement('div');
-            info.id = 'cdt-merged-task-info';
-            info.setAttribute('style', 'margin:0 0 18px;text-align:left;line-height:1.9;font-size:15px;color:#333;');
-            const gl = groupLetter(s.group);
-            info.innerHTML =
-                '<p style="margin:0 0 6px;"><strong>任务 ' + pos + ' / 2：' + TASKS[task].label + '</strong></p>' +
-                '<p style="margin:0;">组别：' + s.group + (gl ? '（' + gl + ' 组）' : '（调试组）') +
-                    '　匿名被试编号：' + escapeHtml(s.subjectID) + '</p>' +
-                (s.responseMapping ? '<p style="margin:0;">反应映射：' +
-                    (s.responseMapping === 'change-left' ? '左（L）' : '右（R）') + '</p>' : '') +
-                '<p style="margin:8px 0 0;color:#666;font-size:14px;">两个任务全部完成后才会出现结束语，并合并为一个 Excel 一起导出；本任务不会单独下载数据。</p>';
-            card.insertBefore(info, form || btn || null);
-        }
+        // 自动执行子任务原有的初始化入口：写入共享被试信息、组别/映射、调试标记，
+        // 并由子任务自行切换到指导语页。表单已隐藏且 required 已解除，因此不会出现确认界面。
+        // 单纯直接显示指导语会跳过实验参数初始化，SPACE 将错误地走正式完整试次数。
+        const startButton = doc.getElementById('start-btn');
+        if (startButton) startButton.click();
     }
 
     function showFatal(message) {

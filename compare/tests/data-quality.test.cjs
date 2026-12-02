@@ -187,20 +187,22 @@ test('SS6 全部 20 个最均匀布局可抽取，左右镜像成对存在', () 
 });
 
 for (const entry of entries) {
-    test(entry + '：调试组跳过练习，8 试次分 2 组，休息可 SPACE 跳过，不调用任何远端方法', async () => {
+    test(entry + '：调试组跳过练习，24 试次分 3 组，休息可 SPACE 跳过，不调用任何远端方法', async () => {
         const b = browser(entry);
         await b.start();
         assert.equal(b.evaluate('experimentPhase'), 'instructions');
-        assert.equal(b.evaluate('runtimeNumBlocks'), 2);
-        assert.equal(b.evaluate('runtimeNumTrials'), 4);
+        assert.equal(b.evaluate('runtimeNumBlocks'), 3);
+        assert.equal(b.evaluate('runtimeNumTrials'), 8);
         await b.space();
         await b.until("experimentPhase === 'break_countdown'");
         await b.space();                       // 调试组倒计时未结束即可跳过
+        await b.until("experimentPhase === 'break_countdown'");
+        await b.space();                       // 第二个 block 后同样允许跳过
         await b.until("experimentPhase === 'ending_wait'");
         await b.space();
         await b.until("experimentPhase === 'finished'");
         assert.deepEqual(b.calls, []);
-        assert.equal(b.exportsForTest[0].length, 8);
+        assert.equal(b.exportsForTest[0].length, 24);
         assert.ok(b.exportsForTest[0].every(row => row.TrialStatus === 'timeout'));
     });
 }
@@ -246,8 +248,8 @@ test('独立窗口失焦：标签页仍可见、鼠标仍锁定时记为中断�
     assert.equal(b.exportsForTest[0].length, 1);
 });
 
-test('正式组完成第四组可确认本会话数据上传，鼠标落点字段保留', async () => {
-    const b = browser(entries[0], '1', 'Test_A17', savedProgress(3));
+test('正式组完成第三组可确认本会话数据上传，鼠标落点字段保留', async () => {
+    const b = browser(entries[0], '1', 'Test_A17', savedProgress(2));
     await b.start();
     await b.space();
     await b.until("experimentPhase === 'trial_response'");
@@ -258,11 +260,11 @@ test('正式组完成第四组可确认本会话数据上传，鼠标落点字�
     await b.until("experimentPhase === 'finished'");
     const final = b.calls.find(([name]) => name === 'saveFinalResult')[1];
     assert.equal(final.trials.length, 20);
-    assert.equal(final.trials[0].TrialGlobal, 61);
+    assert.equal(final.trials[0].TrialGlobal, 41);
     assert.equal(final.trials[0].cursorTravelPx, 123);
     assert.ok(['left','right'].includes(final.trials[0].clickSide));
     assert.equal(b.calls.at(-1)[1].successful, true);
-    assert.equal(b.exportsForTest[0][0].TrialGlobal, 61);
+    assert.equal(b.exportsForTest[0][0].TrialGlobal, 41);
 });
 
 test('完整 Supabase 写入失败时不删字段重试', async () => {
@@ -282,14 +284,14 @@ for (const entry of entries) {
     test(entry + '：正式写入尚未返回时，Excel 已自动触发且手动链接可用', async () => {
         let rejectCloud;
         const cloud = new Promise((_resolve, reject) => { rejectCloud = reject; });
-        const b = browser(entry, '1', 'Test_A17', savedProgress(3),
+        const b = browser(entry, '1', 'Test_A17', savedProgress(2),
             { realExport: true, cloudSave: () => cloud });
         await b.start();
         await b.space();
         await b.until("experimentPhase === 'ending_wait'");
         await b.space();
         assert.equal(b.evaluate('experimentPhase'), 'upload');
-        assert.deepEqual(b.downloads, [['blob:test-xlsx', 'exp1_fcdt_compare_Test_A17.xlsx']]);
+        assert.deepEqual(b.downloads, [['blob:test-xlsx', 'cdt_compare_Test_A17.xlsx']]);
         const pendingLink = b.document.getElementById('upload-manual-download-link');
         assert.equal(pendingLink.href, 'blob:test-xlsx');
         assert.equal(b.document.getElementById('upload-manual-download').classList.contains('hidden'), false);
@@ -298,7 +300,7 @@ for (const entry of entries) {
         const payload = b.calls.find(([name]) => name === 'saveFinalResult')[1];
         assert.equal(payload.trials.length, 20);
         assert.equal(payload.trials[0].subjectID, 'Test_A17');
-        assert.equal(payload.trials[0].TrialGlobal, 61);
+        assert.equal(payload.trials[0].TrialGlobal, 41);
         await b.space();
         assert.equal(b.downloads.length, 1);
         assert.equal(b.calls.filter(([name]) => name === 'saveFinalResult').length, 1);
@@ -311,7 +313,7 @@ for (const entry of entries) {
 }
 
 test('本地 Excel 导出失败仍独立尝试服务器，只有云端显示已保存', async () => {
-    const b = browser(entries[0], '2', 'Test_A17', savedProgress(3),
+    const b = browser(entries[0], '2', 'Test_A17', savedProgress(2),
         { realExport: true, localFails: true });
     await b.start();
     await b.space();
@@ -358,7 +360,7 @@ test('独立的变化侧洗牌不消耗共享随机流；自检拒绝破坏平�
             seedRandom(formalPrngBaseSeed);
             for (const ss of prefs.setSizes) {
                 for (const ch of prefs.change) {
-                    for (let j=0; j<20; j++) baseShape.push([ss,ch]);
+                    for (let j=0; j<15; j++) baseShape.push([ss,ch]);
                 }
             }
             shuffleArray(baseShape);
@@ -366,8 +368,8 @@ test('独立的变化侧洗牌不消耗共享随机流；自检拒绝破坏平�
             const next = random();
             buildFormalTrials();
             if (random() !== next) return false;
-            const left = list.find(row => row.plannedChangeSide === 'left');
-            left.plannedChangeSide = 'right';
+            const target = list.filter(row => row.setSize === 4 && row.plannedChangeSide === 'left').slice(0, 2);
+            target.forEach(row => { row.plannedChangeSide = 'right'; });
             if (verifyFormalTrials(list)) return false;
         }
         return true;
@@ -375,7 +377,7 @@ test('独立的变化侧洗牌不消耗共享随机流；自检拒绝破坏平�
 });
 
 for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
-    test(mapping + '：练习和 80 个正式试次使用固定映射，服务器与 Excel 标记一致', async () => {
+    test(mapping + '：练习和 60 个正式试次使用固定映射，服务器与 Excel 标记一致', async () => {
         const b = browser(entries[i], '2', 'Test_SpatialA', null, { mapping, realExport: true });
         const changeClick = i === 0 ? 'left' : 'right';
         const opposite = i === 0 ? 'right' : 'left';
@@ -406,7 +408,7 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         assert.equal(b.evaluate('p.responseMapping'), mapping);
         await b.space();
         let wrong, timed;
-        for (let n=1;n<=80;n++) {
+        for (let n=1;n<=60;n++) {
             if (n>1 && (n-1)%20===0) {
                 await b.until("experimentPhase === 'break_wait'");
                 await b.space();
@@ -444,30 +446,30 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         await b.space();
         await b.until("experimentPhase === 'finished'");
         const { trials } = b.calls.find(([name])=>name==='saveFinalResult')[1];
-        assert.equal(trials.length, 80);
+        assert.equal(trials.length, 60);
         assert.ok(trials.every((r,j)=>r.TrialGlobal===j+1 && r.responseMapping===mapping &&
             r.experimentVersion===version && r.subGroup===2));
         for (const size of [4,6]) {
             for (const side of ['left','right']) {
-                assert.equal(trials.filter(r=>r.setSize===size && r.changeSide===side).length, 10);
+                assert.ok(Math.abs(trials.filter(r=>r.setSize===size && r.changeSide===side).length - 7.5) <= 0.5);
             }
-            assert.equal(trials.filter(r=>r.setSize===size && r.isChange===0).length, 20);
+            assert.equal(trials.filter(r=>r.setSize===size && r.isChange===0).length, 15);
         }
-        assert.equal(trials.filter(r=>r.correctClickSide==='left').length, 40);
-        assert.equal(trials.filter(r=>r.correctClickSide==='right').length, 40);
+        assert.equal(trials.filter(r=>r.correctClickSide==='left').length, 30);
+        assert.equal(trials.filter(r=>r.correctClickSide==='right').length, 30);
         assert.equal(trials[wrong-1].accuracy, 0);
         assert.equal(trials[wrong-1].clickSide, opposite);
         assert.equal(trials[wrong-1].congruency, 'incongruent');
         assert.equal(trials[timed-1].TrialStatus, 'timeout');
         assert.equal(trials[timed-1].clickSide, '');
         assert.equal(trials[timed-1].congruency, 'congruent');
-        assert.equal(trials.filter(r=>r.accuracy===1).length, 78);
+        assert.equal(trials.filter(r=>r.accuracy===1).length, 58);
         assert.ok(b.calls.filter(([name])=>name==='saveProgress').every(([,r])=>
             r.responseMapping===mapping && r.experimentVersion===version));
         const book = b.workbooks[0];
         const keys = ['ResponseMapping', 'PlannedChangeSide', 'ChangeSide', 'CorrectClickSide', 'ClickSide', 'Congruency'];
         for (const sheet of ['Trial Data','Grouped Trials']) {
-            assert.equal(book[sheet].length,80);
+            assert.equal(book[sheet].length,60);
             for (const v of book[sheet]) {
                 const row = trials[v.TrialGlobal-1];
                 for (const k of keys) assert.equal(v[k], row[k[0].toLowerCase()+k.slice(1)] || undefined);
@@ -475,5 +477,18 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         }
         assert.equal(book['Trial Data'][timed-1].ClickSide, undefined);
         assert.equal(book['K Values'][0].ExperimentVersion, version);
+        const summary = book['Summary SetSize'];
+        assert.equal(summary.length, 10); // 2 个 set size ×（整体 + 2 映射 × 2 congruency）
+        assert.ok(summary.every(row => Object.hasOwn(row, 'ResponseMapping') && Object.hasOwn(row, 'Congruency')));
+        for (const size of [4, 6]) {
+            const strata = summary.filter(row => row.SetSize === size && row.Congruency !== '汇总');
+            assert.equal(strata.length, 4);
+            const stratumKeys = JSON.parse(JSON.stringify(strata.map(row => [row.ResponseMapping, row.Congruency])));
+            assert.deepEqual(stratumKeys.sort(), [
+                ['change-left', 'congruent'], ['change-left', 'incongruent'],
+                ['change-right', 'congruent'], ['change-right', 'incongruent']
+            ].sort());
+            assert.ok(strata.every(row => row.NNoChange === 0 && row.K === undefined));
+        }
     });
 }

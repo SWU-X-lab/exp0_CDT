@@ -25,95 +25,121 @@
         }
     }
 
-    // 预览编号缓存：同一组输入只生成一次，开始实验时复用，
-    // 保证界面上看到的编号与最终写入会话、导出文件的编号完全一致。
-    let previewKey = '';
-    let previewSubjectID = '';
-
+    // 首页只接受 T/C 与 L/R；提交时转换为原程序使用的数字组别和映射值，
+    // 这样任务顺序、试次逻辑和数据字段保持不变。
     function formValues() {
         const groupEl = byId('subGroup');
-        const mapEl = byId('responseMapping');
-        const codeEl = byId('participantCode');
-        const group = M.normalizeDigits(groupEl ? groupEl.value : '');
-        const mapping = mapEl ? String(mapEl.value || '').trim() : '';
-        const code = codeEl ? codeEl.value.trim() : '';
+        const typeEl = byId('responseMapping');
+        const groupLetter = groupEl ? String(groupEl.value || '').trim().toUpperCase() : '';
+        const mappingLetter = typeEl ? String(typeEl.value || '').trim().toUpperCase() : '';
         return {
-            group: group,
-            mapping: mapping,
-            code: code,
-            key: [group, mapping, code].join('|')
+            groupLetter: groupLetter,
+            mappingLetter: mappingLetter,
+            group: groupLetter === 'T' ? '1' : groupLetter === 'C' ? '2' : '',
+            mapping: mappingLetter === 'L' ? 'change-left' : mappingLetter === 'R' ? 'change-right' : ''
         };
     }
 
-    // 输入变化时预览统一匿名编号（生成规则见 merged-session.js）：
-    // 组别字母 T/C + 左右映射字母 L/R + 5 位随机数字。
-    function refreshSubjectIDPreview() {
-        const idEl = byId('subjectID');
+    function refreshHint() {
         const hint = byId('shell-order-hint');
         const v = formValues();
-        if (v.key !== previewKey) {
-            previewKey = v.key;
-            previewSubjectID = M.resolveSubjectID(v.group, v.code, v.mapping);
+        const idInput = byId('subjectID');
+        if (idInput) {
+            if (String(idInput.value || '').trim() === '00000') {
+                idInput.value = '00000';
+            } else if (v.group && v.mapping && global.document.activeElement !== idInput) {
+                if (!idInput.dataset.generatedFor || idInput.dataset.generatedFor !== v.group + '|' + v.mapping) {
+                    idInput.value = M.generateSubjectID(v.group, v.mapping);
+                    idInput.dataset.generatedFor = v.group + '|' + v.mapping;
+                }
+            } else if (!v.group || !v.mapping) {
+                if (idInput.dataset.generatedFor) {
+                    idInput.value = '';
+                    delete idInput.dataset.generatedFor;
+                }
+            } else if (idInput.dataset.generatedFor) {
+                idInput.value = '';
+                delete idInput.dataset.generatedFor;
+            }
+            idInput.readOnly = String(idInput.value || '').trim() !== '00000' && !!idInput.dataset.generatedFor;
         }
-        if (idEl) idEl.value = v.group ? previewSubjectID : '';
         if (!hint) return;
-
-        const ml = M.mappingLetter(v.mapping);
-        const mapText = ml ? '，映射 ' + ml + '（' + (v.mapping === 'change-left' ? '左' : '右') + '）' : '';
-        if (v.group === '1') {
-            hint.textContent = '组别 1（T 组）：先做 traditional 版，再做 compare 版' + mapText +
-                '；编号以 T 开头。两任务间强制休息 30 秒，全部完成后出现结束语并合并为一个 Excel 一起导出。';
-        } else if (v.group === '2') {
-            hint.textContent = '组别 2（C 组）：先做 compare 版，再做 traditional 版' + mapText +
-                '；编号以 C 开头。两任务间强制休息 30 秒，全部完成后出现结束语并合并为一个 Excel 一起导出。';
-        } else if (v.group === '0') {
-            hint.textContent = '组别 0：调试模式；两个任务各 8 试次，按默认顺序进行，数据不上传云端；任务间休息可按 SPACE 跳过。';
+        if (v.groupLetter === 'T') {
+            hint.textContent = 'T 组：先做 traditional 版，再做 compare 版；类型 L/R 将写入自动生成的 Subject ID。两任务间强制休息 30 秒，全部完成后合并导出一个 Excel。';
+        } else if (v.groupLetter === 'C') {
+            hint.textContent = 'C 组：先做 compare 版，再做 traditional 版；类型 L/R 将写入自动生成的 Subject ID。两任务间强制休息 30 秒，全部完成后合并导出一个 Excel。';
         } else {
-            hint.textContent = '两个任务将按组别依次进行，全部完成后出现结束语并合并为一个 Excel 一起导出。';
+            hint.textContent = '请按主试安排填写组别（T/C）和类型（L/R）。Subject ID 将根据两项选择和随机数自动生成。';
+        }
+    }
+
+    function updateDebugLock() {
+        const debug = String((byId('subjectID') || {}).value || '').trim() === '00000';
+        const groupEl = byId('subGroup');
+        const mappingEl = byId('responseMapping');
+        if (debug) {
+            if (groupEl && !Object.prototype.hasOwnProperty.call(groupEl.dataset, 'debugValue')) {
+                groupEl.dataset.debugValue = groupEl.value;
+                groupEl.value = Math.random() < 0.5 ? 'T' : 'C';
+            }
+            if (mappingEl && !Object.prototype.hasOwnProperty.call(mappingEl.dataset, 'debugValue')) {
+                mappingEl.dataset.debugValue = mappingEl.value;
+                mappingEl.value = Math.random() < 0.5 ? 'L' : 'R';
+            }
+        } else {
+            if (groupEl && Object.prototype.hasOwnProperty.call(groupEl.dataset, 'debugValue')) {
+                groupEl.value = groupEl.dataset.debugValue;
+                delete groupEl.dataset.debugValue;
+            }
+            if (mappingEl && Object.prototype.hasOwnProperty.call(mappingEl.dataset, 'debugValue')) {
+                mappingEl.value = mappingEl.dataset.debugValue;
+                delete mappingEl.dataset.debugValue;
+            }
+        }
+        if (groupEl) groupEl.disabled = debug;
+        if (mappingEl) mappingEl.disabled = debug;
+        const subjectEl = byId('subjectID');
+        if (subjectEl) {
+            subjectEl.readOnly = !debug && !!subjectEl.dataset.generatedFor;
         }
     }
 
     function start() {
+        updateDebugLock();
         const form = byId('setup-form');
         if (form && !form.reportValidity()) return;
 
         const v = formValues();
-        const group = v.group;
-        if (!M.isValidGroup(group)) {
-            alert('组别填写有误，请按主试安排填写：\n' + M.GROUP_LABELS[1] + '\n' + M.GROUP_LABELS[2]);
-            byId('subGroup').focus();
+        const enteredID = String((byId('subjectID') || {}).value || '').trim();
+        const debug = enteredID === '00000';
+        let groupLetter = v.groupLetter;
+        let mappingLetter = v.mappingLetter;
+        if (debug && !groupLetter) groupLetter = Math.random() < 0.5 ? 'T' : 'C';
+        if (debug && !mappingLetter) mappingLetter = Math.random() < 0.5 ? 'L' : 'R';
+        if (!debug && (!groupLetter || !mappingLetter)) {
+            alert('请先选择组别和类型；如需调试，请在被试编号栏输入 00000。');
             return;
         }
-
-        const debugMode = group === '0';
-        // 与 cdt_compare 一致：正式组必须选择反应映射；调试组允许留空。
-        if (!debugMode && !['change-left', 'change-right'].includes(v.mapping)) {
-            alert('请由主试按分配表为本被试选择反应映射。');
-            if (byId('responseMapping')) byId('responseMapping').focus();
+        const group = groupLetter === 'T' ? '1' : '2';
+        const mapping = mappingLetter === 'L' ? 'change-left' : 'change-right';
+        if (enteredID && !debug && !/^[TC][LR]\d{5}$/.test(enteredID)) {
+            alert('被试编号请输入 00000（调试）或留空使用自动生成编号。');
+            byId('subjectID').focus();
             return;
         }
-
-        if (!debugMode && v.code && !M.isValidParticipantCode(v.code)) {
-            alert('研究编号须为 6–64 位英文字母、数字、下划线或连字符，且以字母或数字开头；也可以留空。');
-            if (byId('participantCode')) byId('participantCode').focus();
-            return;
-        }
-
-        // 复用预览过的编号；若预览尚未刷新则即时生成一次。
-        const subjectID = (v.key === previewKey && previewSubjectID)
-            ? previewSubjectID
-            : M.resolveSubjectID(group, v.code, v.mapping);
-
+        const subjectID = debug ? '00000' : (enteredID || M.generateSubjectID(group, mapping));
         const session = M.createSession({
-            group: group,
-            participantCode: v.code,
-            responseMapping: v.mapping,
-            subjectID: subjectID
+            group: debug ? 0 : group,
+            participantCode: '',
+            responseMapping: mapping,
+            subjectID: subjectID,
+            debugMode: debug,
+            assignedGroup: group,
+            assignedMapping: mapping
         });
         // 新的会话覆盖上一名被试的暂存数据，避免误合并。
         M.clearSession();
         M.writeSession(session);
-        byId('subjectID').value = session.subjectID;
 
         global.location.href = M.buildTaskUrl(session.order[0], 1, session.sessionId);
     }
@@ -134,17 +160,38 @@
 
         show('setup-phase');
         const groupEl = byId('subGroup');
-        const codeEl = byId('participantCode');
         const mapEl = byId('responseMapping');
-        if (groupEl) groupEl.addEventListener('input', refreshSubjectIDPreview);
-        if (codeEl) codeEl.addEventListener('input', refreshSubjectIDPreview);
-        if (mapEl) {
-            mapEl.addEventListener('input', refreshSubjectIDPreview);
-            mapEl.addEventListener('change', refreshSubjectIDPreview);
+        const subjectEl = byId('subjectID');
+        if (subjectEl) {
+            subjectEl.addEventListener('focus', function () {
+                if (subjectEl.dataset.generatedFor) {
+                    subjectEl.value = '';
+                    delete subjectEl.dataset.generatedFor;
+                }
+                subjectEl.readOnly = false;
+            });
+            subjectEl.addEventListener('input', function () {
+                if (String(subjectEl.value || '').trim() === '00000') {
+                    delete subjectEl.dataset.generatedFor;
+                    updateDebugLock();
+                    refreshHint();
+                }
+            });
+            subjectEl.addEventListener('blur', function () {
+                if (String(subjectEl.value || '').trim() !== '00000') {
+                    subjectEl.value = '';
+                    delete subjectEl.dataset.generatedFor;
+                    refreshHint();
+                    updateDebugLock();
+                }
+            });
         }
+        if (groupEl) groupEl.addEventListener('change', refreshHint);
+        if (mapEl) mapEl.addEventListener('change', refreshHint);
+        if (subjectEl) subjectEl.addEventListener('input', refreshHint);
         const btn = byId('start-btn');
         if (btn) btn.addEventListener('click', start);
-        refreshSubjectIDPreview();
+        refreshHint();
     }
 
     if (typeof document !== 'undefined') {

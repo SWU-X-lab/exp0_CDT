@@ -47,9 +47,9 @@
         const accEl = byId('rest-acc');
         const nudgeEl = byId('rest-nudge');
         const hintEl = byId('rest-hint');
-        if (accEl) accEl.textContent = '第 1 个任务已完成（' + M.TASKS[s.order[0]].label + '）';
+        if (accEl) accEl.textContent = '第一个任务已完成，请您短暂休息后继续认真完成第二个任务。';
         if (nudgeEl) nudgeEl.textContent = '请休息 ' + REST_SECONDS + ' 秒';
-        if (hintEl) hintEl.textContent = '休息结束，请按【SPACE】开始第 2 个任务（' + M.TASKS[nextTask].label + '）';
+        if (hintEl) hintEl.textContent = '您可以继续休息，或按【SPACE】开始第二个任务';
 
         let timeLeft = REST_SECONDS;
         let countdownDone = false;

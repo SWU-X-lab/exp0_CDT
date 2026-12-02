@@ -44,7 +44,7 @@ let trialInterrupted = false;
 
 // --- 断点续做：PRNG 基准与续做状态（2026-10-10）---
 // buildFormalTrials 每次都先把 PRNG 重置回正式试次基准起点，
-// 这样无论是否跳过练习，80 个正式试次的顺序都完全一致。
+// 这样无论是否跳过练习，60 个正式试次的顺序都完全一致。
 // formalPrngBaseSeed：练习开始前记录的 seed 值（即"正式试次"应有的 PRNG 起点）。
 let formalPrngBaseSeed = 0;
 // 本次进入实验时是否从断点恢复；用于导出时给每行试次打续做标记（append-only 字段）
@@ -57,9 +57,9 @@ const prefs = {
     setSizes: [4, 6],
     studyDurations: [250],                       // ms，传统版仅一个呈现时长条件
     change: [0, 1],                              // 0 = no-change，1 = change
-    numBlocks: 4,
+    numBlocks: 3,
     numTrials: 20,
-    nEachCondition: 40,      // 每个 set size 40 trial（change / no-change 各 20）
+    nEachCondition: 30,      // 每个 set size 30 trial（change / no-change 各 15），共 60 次
     nPractice: 8,            // 调试练习 8 trial：2 set size × 2 change × 2
     ITI: 500,                // ms（恒定，不随条件变化）
     retentionInterval: 1000, // ms（恒定，不随条件变化）
@@ -78,7 +78,7 @@ let runtimeBreakLength = prefs.breakLength;
 // 实验名称：与 exp1_clt 同规则，用于
 //   1) 导出文件名   exp1_fcdt_<SubjectID>.xlsx
 //   2) 数据中的 experimentType / ExperimentType 字段
-const EXPERIMENT_NAME = 'exp1_fcdt_traditional';
+const EXPERIMENT_NAME = 'traditional';
 const EXPERIMENT_VERSION = 'cdt_traditional';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
@@ -248,17 +248,20 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     p.saveLocal = true;
 
     // 全角折算复用 normalizeDigits()（与组别校验同一个 helper）
-    p.debugMode = subGroupValue === '0';
+    const mergedSession = window.CDTMerged && window.CDTMerged.isMerged()
+        ? window.CDTMerged.readSession() : null;
+    p.debugMode = mergedSession ? !!mergedSession.debugMode : subGroupValue === '0';
 
     if (p.debugMode) {
-        // 调试模式：不跑练习，8 试次分 2 组、每组 4 试次；4 试次后显示与正式实验
-        // 相同的 block 间休息与正确率，倒计时未结束也可按 SPACE 跳过。
-        runtimeNumBlocks = 2;
-        runtimeNumTrials = 4;
+        // 调试模式不跑练习，24 个正式试次分 3 个 block，每个 block 8 次。
+        runtimeNumBlocks = 3;
+        runtimeNumTrials = 8;
         runtimeBreakLength = prefs.breakLength;
-        p.subjectID = '1111';   // 字符串，与正式编号同类型，文件名拼接结果一致
-        p.rndSeed = 1111;
-        if (subjectIDInput) subjectIDInput.value = '1111';
+        if (!mergedSession) {
+            p.subjectID = '00000';
+            p.rndSeed = seedFromParticipantID(p.subjectID);
+            if (subjectIDInput) subjectIDInput.value = '00000';
+        }
     }
 
     seedRandom(p.rndSeed);
@@ -769,10 +772,10 @@ function endPractice() {
 //  正式实验阶段
 // ============================================================
 // 生成完整正式试次序列：
-//   4 个条件（2 set size × 2 change × 250 ms）各 20 次；
-//   整体只洗牌一次 → 条件随机分布到 4 个 block。
+//   4 个条件（2 set size × 2 change × 250 ms）各 15 次；
+//   整体只洗牌一次 → 条件随机分布到 3 个 block。
 // 关键不变量：本函数开头把 PRNG 重置回 formalPrngBaseSeed，
-// 因此"跳过练习直接续做"与"正常做完练习再进正式"得到的 80 个正式试次序列完全相同。
+// 因此"跳过练习直接续做"与"正常做完练习再进正式"得到的 60 个正式试次序列完全相同。
 // 若正式基准起点尚未捕获（formalPrngBaseSeed 为 0），退回用 p.rndSeed 作为起点；
 // p.rndSeed 未设置时（如测试沙箱直接调用 buildFormalTrials）再用 Date.now() 兜底，
 // 避免 seedRandom(undefined) 让 PRNG 变成 NaN —— 那会让 shuffle 写出 array[NaN]，
@@ -781,7 +784,7 @@ function buildFormalTrials() {
     const baseSeed = formalPrngBaseSeed !== 0 ? formalPrngBaseSeed : (p.rndSeed || Date.now());
     seedRandom(baseSeed);
     const trials = [];
-    const nPerChange = Math.round(prefs.nEachCondition / prefs.change.length); // 40 / 2 = 20
+    const nPerChange = Math.round(prefs.nEachCondition / prefs.change.length); // 30 / 2 = 15
     for (let ss of prefs.setSizes) {
         for (let duration of prefs.studyDurations) {
             for (let ch of prefs.change) {
@@ -795,22 +798,18 @@ function buildFormalTrials() {
     return trials;
 }
 
-// 调试模式试次计划：8 试次 = 2 组 × 4 试次；每组内 2 set size × 2 change 各 1 次，
-// 全场每种实验条件 2 trial，change/no-change 各半、SS4/SS6 各半。
-// 使用专属随机流，保证与练习是否执行无关、同一被试可复现。
+// 调试模式共 24 个正式试次：4 种条件各 6 次，随后随机分入 3 个 block。
 function buildDebugTrials() {
     seedRandom(p.rndSeed + 7919);
     const trials = [];
-    for (let block = 0; block < 2; block++) {
-        const cell = [];
-        for (let ss of prefs.setSizes) {
-            for (let ch of prefs.change) {
-                cell.push({ setSize: ss, studyDuration: prefs.studyDurations[0], change: ch });
+    for (let ss of prefs.setSizes) {
+        for (let ch of prefs.change) {
+            for (let i = 0; i < 6; i++) {
+                trials.push({ setSize: ss, studyDuration: prefs.studyDurations[0], change: ch });
             }
         }
-        shuffleArray(cell);
-        trials.push(...cell);
     }
+    shuffleArray(trials);
     return trials;
 }
 
@@ -873,7 +872,7 @@ let resumeStartBlock = 1;
 
 function startFormal() {
     allFormalTrials = p.debugMode ? buildDebugTrials() : buildFormalTrials();
-    // 调试计划只有 8 试次，不适用正式实验的 80 试次自检。
+    // 调试计划为 24 试次；正式计划为 60 试次，均由 prefs 与 block 参数保证完整切分。
     if (!p.debugMode) verifyFormalTrials(allFormalTrials);
 
     // 续做：跳过练习、从上次完成后的下一组开始；否则正常从第 1 组开始。
@@ -926,7 +925,7 @@ async function runTrial() {
         studyDuration: condition.studyDuration,   // 本试次的记忆阵列呈现时长（计划的）
         isChange: condition.change,
         // 与 exp1_clt 一致：实验类型字段直接写实验名称（exp1_fcdt）
-        experimentType: EXPERIMENT_NAME
+        experimentType: EXPERIMENT_VERSION === 'cdt_traditional' ? 'traditional' : EXPERIMENT_NAME
     };
 
     // ITI
@@ -976,6 +975,7 @@ async function showMemoryArray(condition) {
 
     trialData.origColorIdx = sColor;
     trialData.probeColorIdx = changeColorIdx;
+    trialData.changeColorRGB = condition.change === 1 ? JSON.stringify(colors_9[changeColorIdx]) : null;
     trialData.changeItem = changeItemIdx;
 
     showProbe(condition);
@@ -1055,6 +1055,12 @@ function blockAccuracyPct(blockNo) {
     return Math.round(rows.reduce((s, d) => s + d.accuracy, 0) / rows.length * 100);
 }
 
+function taskAccuracyPct() {
+    const rows = stimData.filter(d => d.TrialStatus !== 'interrupted');
+    if (rows.length === 0) return null;
+    return Math.round(rows.reduce((s, d) => s + d.accuracy, 0) / rows.length * 100);
+}
+
 function endBlock() {
     const blockAcc = blockAccuracyPct(currentBlock);
 
@@ -1086,7 +1092,12 @@ function endBlock() {
 function showFinalAccuracyScreen(blockAcc) {
     switchScreen('final-accuracy');
     experimentPhase = 'ending_wait';
-    document.getElementById('final-acc').innerText = blockAcc === null ? '本组暂无有效试次' : `本组正确率为 ${blockAcc}%`;
+    const taskAcc = taskAccuracyPct();
+    const blockText = blockAcc === null ? '本组暂无有效试次' : `本组正确率为 ${blockAcc}%`;
+    const taskText = taskAcc === null ? '本任务暂无有效试次' : `本任务总正确率为 ${taskAcc}%`;
+    document.getElementById('final-acc').innerText = blockText;
+    const taskAccuracyEl = document.getElementById('final-task-acc');
+    if (taskAccuracyEl) taskAccuracyEl.innerText = taskText;
 }
 
 function showBreakScreen(blockAcc) {
@@ -1439,6 +1450,7 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'ChangeItem',                    get: (d) => exportNum(d.changeItem) },
     { header: 'OrigColorIdx',                  get: (d) => exportNum(d.origColorIdx) },
     { header: 'ProbeColorIdx',                 get: (d) => exportNum(d.probeColorIdx) },
+    { header: 'ChangeColorRGB',    text: true, get: (d) => d.changeColorRGB },
     { header: 'ItemLocs',          text: true, get: (d) => d.itemLocs },
     { header: 'ItemColors',        text: true, get: (d) => d.itemColors }
 ];
@@ -1545,7 +1557,7 @@ function downloadXLSX() {
 
     // 文件名规则与 exp1_clt 完全一致：实验名称_被试编号（如 exp1_fcdt_0701231234.xlsx）
     // SubjectID 是匿名代码，不包含身份信息；调试文件加 DEBUG_ 前缀
-    const fileName = (p.debugMode ? 'DEBUG_' : '') + EXPERIMENT_NAME + '_' + p.subjectID + '.xlsx';
+    const fileName = (p.debugMode ? 'DEBUG_' : '') + 'cdt_' + EXPERIMENT_NAME + '_' + p.subjectID + '.xlsx';
     console.log('[' + EXPERIMENT_NAME + '] 导出模式=' + (p.debugMode ? '调试' : '正式') +
         ' 被试编号=' + p.subjectID + ' 文件名=' + fileName);
     saveWorkbookFile(wb, fileName);
