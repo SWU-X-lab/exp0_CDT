@@ -6,8 +6,8 @@
 
     function componentContext(api) {
         const id = value => String(value ?? '');
-        const context = { studyResultId: id(api.studyResultId), componentResultId: id(api.componentResultId) };
-        if (!/^\d+$/.test(context.studyResultId) || !/^\d+$/.test(context.componentResultId)) {
+        const context = { studyResultId: id(api.studyResultId), componentId: id(api.componentId), componentResultId: id(api.componentResultId) };
+        if (!Object.values(context).every(value => /^\d+$/.test(value))) {
             throw new Error('JATOS result IDs are unavailable');
         }
         return Object.freeze(context);
@@ -19,7 +19,9 @@
         if (typeof api.submitResultData !== 'function' || typeof endApi !== 'function') {
             throw new Error('JATOS result/finish APIs are unavailable');
         }
-        const key = EXPERIMENT + ':jatos-final:' + context.studyResultId + ':' + context.componentResultId;
+        // Reloadable creates a new component *result* after browser refresh. Study result
+        // and component-definition IDs stay stable for this run, unlike the result epoch.
+        const key = EXPERIMENT + ':jatos-final:' + context.studyResultId + ':' + context.componentId;
         const encoded = storage.getItem(key);
         let state = encoded ? JSON.parse(encoded) : null;
         if (state && (!state.sessionId || !stages.has(state.stage))) throw new Error('Invalid pending JATOS state');
@@ -32,7 +34,7 @@
         let attemptedId = state?.sessionId || null;
 
         function mark(sessionId, stage) {
-            state = { sessionId, stage };
+            state = { sessionId, stage, acknowledgedResultId: state?.acknowledgedResultId || context.componentResultId };
             storage.setItem(key, JSON.stringify(state));
         }
 

@@ -31,7 +31,7 @@ node --test tests/merged.test.cjs traditional/tests/regression.cjs compare/tests
 1. 使用 JATOS **3.11.x** 创建 Study，把本仓库的网页根目录复制到该 Study 的资产目录，保持 `traditional/`、`compare/`、`vendor/` 和各共享脚本的相对路径。Study 只建 **一个组件**，HTML 路径设为 **`jatos.html`**，启用 **Reloadable / 可重新加载** 后保存。不要把两个子任务设成独立组件，也不要把 `index.html` 配成 JATOS 组件。
 2. 从 JATOS 的运行链接启动。`jatos.html` 使用服务器提供的 `jatos.js`；请勿自行把其他环境的 `jatos.js` 放进资产目录。入口等待 JATOS 准备就绪，同源框架内只加载本仓库的四个实验页面，依原 T/C 顺序运行两个任务；不需要改服务器 CSP。JATOS 路径不加载 Supabase 或第三方字体资源；普通 HTTP 的 `index.html` 仍用原有本地和独立保存路径。
 3. 两任务都完成后先下载原格式 Excel，再提交一次 JATOS Result Data JSON，并在保存确认后结束这次 Study。JSON 有两套共 120 条试次、原 K 值结果、实验版本和匿名会话/组别/反应映射；不含姓名、手机、身份证或 JATOS Worker ID，也不向 Batch Session 写数据。可在 JATOS Results 中导出 JSON。调试只有本地 Excel，不提交或结束 Study。
-4. 若网络故障，结束页会保留本地 Excel 及重试入口。重试写入当前组件同一个 Result Data，不追加第二份；若数据已获确认，仅重试确认结束。出现中断时不提交、不结束 Study，保留可下载的未完成备份。刷新同一标签页可恢复该 JATOS 结果号对应的本地会话：已完成的子任务不重做，尚未完成的子任务从头重做。关闭标签页、换设备、另开新的 JATOS 结果号均不等于跨设备续做。
+4. 若网络故障，结束页会保留本地 Excel 及重试入口。重试写入当前组件同一个 Result Data，不追加第二份；若数据已获确认，仅重试确认结束。出现中断时不提交、不结束 Study，保留可下载的未完成备份。刷新同一标签页可恢复同一 Study run 和组件对应的本地会话（JATOS 会给重载后的组件分配新 Component Result ID）：已完成的子任务不重做，尚未完成的子任务从头重做。关闭标签页、换设备、另开新的 Study run 均不等于跨设备续做。如果在服务端确认未知时强制刷新，JATOS 可能留下旧的 RELOADED 结果；对同一 JSON 的 sessionId 去重。已收到服务端确认的数据不会重传。
 5. 正式部署前，请在隔离的 Study 里验收 T→C、C→T（分别 120 条），以及权限拒绝、中断和本地 Excel 兜底；确认 JATOS 的结果状态及数量后再开始招募。
 
 JATOS 专项测试：`node --test tests/jatos.test.cjs`。参考 [JATOS 单组件配置](https://www.jatos.org/Adapt-pre-written-code-to-run-it-in-JATOS.html) 与 [提交／结束 API](https://www.jatos.org/jatos.js-Reference.html)。

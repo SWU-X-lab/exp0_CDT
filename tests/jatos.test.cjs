@@ -12,10 +12,10 @@ function storage() {
              removeItem: key => data.delete(key) };
 }
 
-function harness(sid = 11, cid = 22) {
+function harness(sid = 11, cid = 22, component = 3) {
     const state = storage(), calls = [];
     const api = {
-        studyResultId: sid, componentResultId: cid,
+        studyResultId: sid, componentResultId: cid, componentId: component,
         async submitResultData(payload) { calls.push(['submit', payload]); },
         async endStudyWithoutRedirect(success, message) { calls.push(['end', success, message]); }
     };
@@ -108,14 +108,16 @@ test('one JATOS submit before end; failures preserve same result across retry an
     await Promise.all([main.submit(result), main.submit(result)]);
     assert.equal(calls.filter(([type]) => type === 'submit').length, 1);
     await assert.rejects(main.end(true, 'test'), /end timeout/);
-    const reopened = createBridge(api, state);
-    await reopened.submit(result);
+    const reopened = createBridge({ ...api, componentResultId: 23 }, state);
+    const updated = { ...result, jatos: { ...result.jatos, componentResultId: '23' } };
+    await assert.rejects(reopened.submit(result), /this run/); // stale result ID cannot select an epoch
+    await reopened.submit(updated);
     await Promise.all([reopened.end(true, 'test'), reopened.end(true, 'test')]);
     assert.equal(calls.filter(([type]) => type === 'submit').length, 1);
     assert.equal(calls.filter(([type]) => type === 'end').length, 1);
     assert.equal(createBridge(api, state).ended, true);
     assert.equal(createBridge({ ...api, studyResultId: 44 }, state).ended, false);
-    await assert.rejects(reopened.submit({ ...result, session: { ...result.session, sessionId: 'different' } }), /another/);
+    await assert.rejects(reopened.submit({ ...updated, session: { ...updated.session, sessionId: 'different' } }), /another/);
 });
 
 test('JATOS flag refuses the fallback store; current result pair cannot see other runs or static', () => {
@@ -136,6 +138,10 @@ test('JATOS flag refuses the fallback store; current result pair cannot see othe
         M.writeSession(scoped);
         assert.equal(M.readSession().sessionId, scoped.sessionId);
         assert.match(M.buildTaskUrl('compare', 1, scoped.sessionId), /&jatos=1$/);
+        global.parent = { Exp0Jatos: harness(11, 65).bridge };
+        assert.equal(M.readSession().sessionId, scoped.sessionId); // Same study+component, new result epoch
+        global.parent = { Exp0Jatos: harness(11, 65, 99).bridge };
+        assert.equal(M.readSession(), null);
         global.parent = { Exp0Jatos: harness(12, 22).bridge };
         assert.equal(M.readSession(), null);
         global.parent = { Exp0Jatos: bridge };

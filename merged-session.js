@@ -172,7 +172,8 @@
         }
         return {
             storage: global.sessionStorage,
-            key: SESSION_KEY + ':jatos:' + bridge.context.studyResultId + ':' + bridge.context.componentResultId
+            // The experiment resumes under the same component definition even if JATOS rotated its result ID.
+            key: SESSION_KEY + ':jatos:' + bridge.context.studyResultId + ':' + bridge.context.componentId
         };
     }
 
