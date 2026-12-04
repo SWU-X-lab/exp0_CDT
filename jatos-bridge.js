@@ -127,6 +127,12 @@
                 policy.httpEquiv = 'Content-Security-Policy';
                 policy.content = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; base-uri 'self'; form-action 'none'; connect-src 'none'; object-src 'none'";
                 doc.head.prepend(policy, base);
+                frame.addEventListener('load', () => {
+                    if (current !== generation || frame.hidden) return;
+                    // srcdoc replaces the child document, so restore keyboard focus for SPACE navigation.
+                    frame.focus({ preventScroll: true });
+                    frame.contentWindow?.focus();
+                }, { once: true });
                 frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
                 frame.hidden = false;
                 status.hidden = true;
