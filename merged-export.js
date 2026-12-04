@@ -231,11 +231,114 @@
         }
     }
 
+    // Server result keeps approved scientific records, not the legacy blank demographic columns.
+    const PERSONAL_FIELDS = new Set(['subname', 'subgender', 'subage', 'subidcard', 'subphone', 'name', 'gender', 'age', 'idcard', 'phone', 'email', 'workerid']);
+
+    function resultRows(sheet) {
+        return global.XLSX.utils.sheet_to_json(sheet, { defval: null }).map(row =>
+            Object.fromEntries(Object.entries(row).filter(([key]) => !PERSONAL_FIELDS.has(key.replace(/[^a-z]/gi, '').toLowerCase()))));
+    }
+
+    function buildJatosResult(s, wbs, context) {
+        if (![1, 2].includes(s.group) || s.debugMode ||
+            !(s.responseMapping === 'change-left' || s.responseMapping === 'change-right') ||
+            s.order.length !== 2 || s.order[0] === s.order[1]) {
+            throw new Error('JATOS result requires one validated formal session');
+        }
+        return {
+            schemaVersion: 1,
+            experiment: 'exp0_CDT',
+            status: 'complete',
+            jatos: { studyResultId: context.studyResultId, componentResultId: context.componentResultId },
+            session: {
+                sessionId: s.sessionId, subjectId: s.subjectID, group: s.group,
+                assignedGroup: s.assignedGroup, responseMapping: s.responseMapping,
+                taskOrder: s.order.slice(), createdAt: s.createdAt
+            },
+            tasks: s.order.map((task, i) => {
+                const staged = s.tasks[task];
+                const wb = wbs[task];
+                if (!staged.done || staged.trialCount !== 60 || !wb?.Sheets['Trial Data'] || !wb.Sheets['K Values']) {
+                    throw new Error('两任务的完整试次及 K 值表尚未集齐。');
+                }
+                const trials = resultRows(wb.Sheets['Trial Data']);
+                const valid = M.completeTrialPlan(trials.map(row => ({
+                    TrialGlobal: row.TrialGlobal, TrialStatus: row.TrialStatus,
+                    block: row.Block, trial: row.TrialInBlock, setSize: row.SetSize, isChange: row.IsChange
+                })), false);
+                if (!valid || trials.some(row => row.SubjectID !== s.subjectID || row.Order !== s.group)) {
+                    throw new Error('试次或被试编号与本次正式会话不一致。');
+                }
+                const versions = new Set(trials.map(row => row.ExperimentVersion));
+                if (versions.size !== 1 || !trials[0].ExperimentVersion) throw new Error('缺少可核对的实验版本。');
+                const kValues = resultRows(wb.Sheets['K Values']);
+                if (![4, 6].every(size => kValues.some(row => Number(row.SetSize) === size))) {
+                    throw new Error('K 值表缺少 set size 4 或 6。');
+                }
+                return { task, taskOrder: i + 1, status: 'complete', trialCount: trials.length,
+                         experimentVersion: trials[0].ExperimentVersion, trials, kValues };
+            })
+        };
+    }
+
+    async function finalizeJatos(s, wbs) {
+        const bridge = M.jatosBridge();
+        if (!bridge) {
+            setStatus('done-cloud-status', 'JATOS：连接丢失，未提交。请下载 Excel 并联系主试。');
+            return;
+        }
+        if (s.debugMode) {
+            setStatus('done-cloud-status', 'JATOS：调试场次只下载 Excel，不提交或结束 Study。');
+            M.clearSession(s.sessionId);
+            return;
+        }
+        let result;
+        try { result = buildJatosResult(s, wbs, bridge.context); }
+        catch (error) {
+            setStatus('done-cloud-status', 'JATOS：数据校验未通过，未提交；请留存 Excel 并联系主试。');
+            console.warn('[exp0_CDT] JATOS result failed validation:', error);
+            return;
+        }
+        const button = byId('jatos-retry-btn');
+        let submitting = false, acknowledged = false;
+        const showRetry = visible => {
+            if (!button) return;
+            button.hidden = !visible;
+            button.classList.toggle('hidden', !visible);
+        };
+        const send = async () => {
+            if (submitting) return;
+            submitting = true;
+            if (button) button.disabled = true;
+            setStatus('done-cloud-status', 'JATOS：正在提交或确认结束，请暂勿关闭页面。');
+            try {
+                await bridge.submit(result);
+                acknowledged = true;
+                await bridge.end(true, 'exp0_CDT completed');
+                setStatus('done-cloud-status', 'JATOS：已保存两个任务，并确认本次研究结束。');
+                showRetry(false);
+                M.clearSession(s.sessionId);
+            } catch (error) {
+                console.warn('[exp0_CDT] JATOS submit/end not acknowledged:', error);
+                setStatus('done-cloud-status', acknowledged
+                    ? 'JATOS：数据已提交，结束尚未确认。可重试确认；请保留 Excel。'
+                    : 'JATOS：未确认保存。请保留 Excel，可重试同次提交，或联系主试。');
+                showRetry(true);
+            } finally {
+                submitting = false;
+                if (button) button.disabled = false;
+            }
+        };
+        if (button) button.addEventListener('click', send);
+        await send();
+    }
+
     async function run() {
         if (!M || !global.XLSX) {
             setStatus('done-local-status', '本地 Excel：导出模块未加载，请联系主试。');
             return;
         }
+        const jatosMode = M.wantsJatos();
         const s = M.readSession();
         if (!s) {
             setStatus('done-local-status', '本地 Excel：会话已结束或不存在，请从首页重新开始。');
@@ -275,16 +378,21 @@
         } catch (e) {
             console.error('[exp0_CDT] Excel export failed:', e);
             setStatus('done-local-status', '本地 Excel：合并导出失败（' + e.message + '），请联系主试。');
-            return;
+            if (!jatosMode) return;
         }
 
+        if (jatosMode) {
+            await finalizeJatos(s, wbs);
+            return;
+        }
+        if (global.exp0LegacySupabaseReady && s.group !== 0) await global.exp0LegacySupabaseReady;
         await uploadRows(s, buildUploadRows(s));
         // 导出完成后清除会话，避免下一名被试误用上一场的暂存数据；
         // 页面上的手动下载链接是已生成的 blob URL，清会话不影响它。
-        M.clearSession();
+        M.clearSession(s.sessionId);
     }
 
-    global.CDTMergedExport = { run: run, buildUploadRows: buildUploadRows,
+    global.CDTMergedExport = { run: run, buildUploadRows: buildUploadRows, buildJatosResult: buildJatosResult,
                                stripToBaseColumns: stripToBaseColumns,
                                allTrialsSheet: allTrialsSheet,
                                sessionInfoSheet: sessionInfoSheet,

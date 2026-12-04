@@ -148,14 +148,38 @@
             responseMapping: mapping,
             order: orderForGroup(o.assignedGroup || group),
             tasks: { traditional: blankTask(), compare: blankTask() },
+            interTaskRestCompleted: false,
             createdAt: new Date().toISOString()
         };
     }
 
-    // ---- 会话持久化（同源 localStorage：外壳、休息页与两个子目录共享）----
+    function jatosBridge() {
+        try {
+            if (global.parent && global.parent !== global) return global.parent.Exp0Jatos || null;
+        } catch (_) { /* never borrow an unrelated cross-origin context */ }
+        return null;
+    }
+
+    function wantsJatos() {
+        return query().get('jatos') === '1' || !!jatosBridge();
+    }
+
+    function sessionStorageBinding() {
+        const bridge = jatosBridge();
+        if (!bridge) {
+            if (wantsJatos()) throw new Error('缺少 JATOS 会话，不能退回独立模式。');
+            return { storage: global.localStorage, key: SESSION_KEY };
+        }
+        return {
+            storage: global.sessionStorage,
+            key: SESSION_KEY + ':jatos:' + bridge.context.studyResultId + ':' + bridge.context.componentResultId
+        };
+    }
+
     function readSession() {
         try {
-            const raw = global.localStorage && global.localStorage.getItem(SESSION_KEY);
+            const { storage, key } = sessionStorageBinding();
+            const raw = storage && storage.getItem(key);
             if (!raw) return null;
             const s = JSON.parse(raw);
             return (s && s.version === 2 && s.tasks && Array.isArray(s.order)) ? s : null;
@@ -163,13 +187,20 @@
     }
 
     function writeSession(s) {
-        if (!global.localStorage) throw new Error('浏览器不支持本地存储，无法合并两个任务的数据');
-        global.localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+        const { storage, key } = sessionStorageBinding();
+        if (!storage) throw new Error('浏览器不支持本地暂存，无法合并两个任务的数据');
+        storage.setItem(key, JSON.stringify(s));
     }
 
-    function clearSession() {
-        try { if (global.localStorage) global.localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    function clearSession(expectedId) {
+        try {
+            if (expectedId && readSession()?.sessionId !== expectedId) return;
+            const { storage, key } = sessionStorageBinding();
+            if (storage) storage.removeItem(key);
+        } catch (_) {}
     }
+
+    function jatosSuffix() { return wantsJatos() ? '&jatos=1' : ''; }
 
     // ---- URL 构造 ----
     // 顶层页面（外壳 index.html、between-rest.html）在 exp0_CDT 根目录；
@@ -184,17 +215,17 @@
         const t = TASKS[task];
         if (!t) throw new Error('未知任务：' + task);
         return pagePrefix() + t.dir + '/index.html?merged=1&task=' + encodeURIComponent(task) +
-               '&pos=' + pos + '&sid=' + encodeURIComponent(sessionId);
+               '&pos=' + pos + '&sid=' + encodeURIComponent(sessionId) + jatosSuffix();
     }
 
     // 第一个任务结束后进入两个任务之间的 30 秒强制休息页。
     function buildRestUrl(sessionId) {
-        return pagePrefix() + 'between-rest.html?sid=' + encodeURIComponent(sessionId);
+        return pagePrefix() + 'between-rest.html?sid=' + encodeURIComponent(sessionId) + jatosSuffix();
     }
 
     // 第二个任务结束后才进入结束语 / 合并导出页。
     function buildDoneUrl(sessionId) {
-        return pagePrefix() + 'index.html?phase=done&sid=' + encodeURIComponent(sessionId);
+        return pagePrefix() + 'index.html?phase=done&sid=' + encodeURIComponent(sessionId) + jatosSuffix();
     }
 
     function query() {
@@ -361,7 +392,13 @@
     // 在 DOMContentLoaded 时执行；此时实验脚本已完成事件绑定，且 setup 阶段的 DOM 齐全。
     // 保留 #start-btn 不变，因此两个源程序的启动逻辑完全不需要改动。
     function prefillSubPage() {
-        if (query().get('merged') !== '1') return;
+        // The JATOS frame must follow the consolidated routes, never a standalone child.
+        if (query().get('merged') !== '1') {
+            if (wantsJatos() && /\/(traditional|compare)\//.test(global.location?.pathname || '')) {
+                showFatal('JATOS 模式请从实验首页进入，不能单独启动子任务。');
+            }
+            return;
+        }
         if (!isMerged()) return showFatal('合并会话无效，请从 exp0_CDT 首页重新开始。');
         const s = readSession();
         const task = currentTask();
@@ -382,7 +419,7 @@
             showFatal('本任务已完成，请勿重复启动。');
             return;
         }
-        if (pos === 2 && !s.tasks[s.order[0]].done) {
+        if (pos === 2 && (!s.tasks[s.order[0]].done || (wantsJatos() && !s.interTaskRestCompleted))) {
             showFatal('第一个任务尚未完成，不能进入第二个任务。');
             return;
         }
@@ -466,6 +503,8 @@
         isMerged: isMerged,
         saveWorkbook: saveWorkbook,
         finishTask: finishTask,
+        jatosBridge: jatosBridge,
+        wantsJatos: wantsJatos,
         completeTrialPlan: completeTrialPlan,
         assignProbeColors: assignProbeColors,
         memoryColors: memoryColors,

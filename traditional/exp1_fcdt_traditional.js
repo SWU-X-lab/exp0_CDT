@@ -277,6 +277,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
 
     if (!mergedSession && !p.debugMode && window.CLTStorage) {
         try {
+            if (window.exp0LegacySupabaseReady) await window.exp0LegacySupabaseReady;
             const initial = await window.CLTStorage.initializeStorage({ participant: p, experiment: EXPERIMENT_NAME });
             if (!initial || initial.backend !== 'local') remoteStorage = window.CLTStorage;
         } catch (err) {

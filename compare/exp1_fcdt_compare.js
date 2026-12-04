@@ -299,6 +299,7 @@ async function startExperiment() {
 
     const storage = experimentStorage();
     try {
+        if (storage && window.exp0LegacySupabaseReady) await window.exp0LegacySupabaseReady;
         if (storage) await storage.initializeStorage({ participant: p, experiment: EXPERIMENT_NAME });
     } catch (err) {
         // 云端不可用时仍继续实验，结束时保留本地 Excel 导出。

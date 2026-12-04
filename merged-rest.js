@@ -73,6 +73,15 @@
 
         function goNext() {
             if (navigated) return;
+            if (M.wantsJatos && M.wantsJatos()) {
+                try {
+                    s.interTaskRestCompleted = true;
+                    M.writeSession(s);
+                } catch (_) {
+                    showFatal('无法记录休息完成，请联系主试。');
+                    return;
+                }
+            }
             navigated = true;
             global.location.href = nextUrl;
         }
