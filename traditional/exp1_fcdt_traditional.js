@@ -1268,7 +1268,11 @@ async function finishExperiment(completedNormally = true) {
     }
 
     experimentPhase = 'finished';
-    try { if (document.exitFullscreen) document.exitFullscreen(); } catch (e) {}
+    try {
+        if (document.exitFullscreen && document.fullscreenElement) {
+            Promise.resolve(document.exitFullscreen()).catch(error => console.warn('Fullscreen exit failed:', error));
+        }
+    } catch (error) { console.warn('Fullscreen exit failed:', error); }
 
     // === exp0_CDT 合并钩子：记录本任务完成，进入下一个任务（或回到外壳合并导出）===
     if (CDT_MERGED) {

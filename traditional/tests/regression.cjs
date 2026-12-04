@@ -317,3 +317,21 @@ test('云端失败保留本地链接，本地生成失败不阻断云端', async
     assert.match(localFailure.elements['cloud-save-status'].innerText, /已保存/);
     assert.equal(localFailure.elements['manual-download'].classList.contains('hidden'), true);
 });
+
+
+test('全屏退出失败不会导致未处理的拒绝；无全屏时不调用退出', async () => {
+    const debug = load();
+    debug.elements.subGroup.value = '0';
+    let calls = 0;
+    debug.document.exitFullscreen = () => { calls++; return Promise.reject(Error('Document not active')); };
+    await debug.elements['start-btn'].emit('click');
+    await debug.a.finishExperiment();
+    assert.equal(calls, 0);
+
+    const fullscreen = load();
+    fullscreen.document.fullscreenElement = fullscreen.document.documentElement;
+    fullscreen.document.exitFullscreen = () => { calls++; return Promise.reject(Error('Document not active')); };
+    await fullscreen.elements['start-btn'].emit('click');
+    await fullscreen.a.finishExperiment();
+    assert.equal(calls, 1);
+});
