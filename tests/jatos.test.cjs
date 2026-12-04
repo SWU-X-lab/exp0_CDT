@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createBridge } = require('../jatos-bridge.js');
+const { createBridge, checkedStage } = require('../jatos-bridge.js');
 const M = require('../merged-session.js');
 const E = require('../merged-export.js');
 const XLSX = require('../vendor/xlsx.full.min.js');
@@ -217,5 +217,18 @@ test('an unconfirmed JATOS write keeps the finished local record and offers a sa
         global.location = saved.location;
         global.sessionStorage = saved.sessionStorage;
         console.warn = saved.warn;
+    }
+});
+
+test('JATOS stage URLs are limited to four same-origin bundle pages and a strict query vocabulary', () => {
+    const component = 'https://test.invalid/lab/publix/4/1/start?token=fixture';
+    assert.equal(checkedStage('index.html?jatos=1', component).href,
+        'https://test.invalid/lab/publix/4/1/index.html?jatos=1');
+    assert.equal(checkedStage('compare/index.html?task=compare&pos=1&merged=1&sid=run-12&jatos=1', component).origin,
+        'https://test.invalid');
+    for (const unsafe of ['https://other.invalid/index.html', '../index.html', '/assets/index.html',
+                          'traditional/other.html', 'index.html?redirect=index.html', 'index.html#x',
+                          'index.html?jatos=1&jatos=0', 'compare/index.html?sid=%22bad']) {
+        assert.throws(() => checkedStage(unsafe, component));
     }
 });

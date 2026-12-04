@@ -83,7 +83,7 @@
         });
         try {
             M.writeSession(session);
-            global.location.href = M.buildTaskUrl(session.order[0], 1, session.sessionId);
+            M.navigate(M.buildTaskUrl(session.order[0], 1, session.sessionId));
         } catch (error) {
             if (status) status.textContent = '无法写入本地会话，请联系主试。';
         }
@@ -98,7 +98,7 @@
             byId('debug-start-btn').disabled = true;
             return;
         }
-        const params = new URLSearchParams(global.location.search || '');
+        const params = new URLSearchParams(M.routeUrl()?.search || '');
         if (params.get('phase') === 'done') {
             // 结束语界面只在第二个任务完成后显示；同时执行合并导出。
             const session = M.readSession();
@@ -132,9 +132,9 @@
             recover.classList.remove('hidden');
             recover.addEventListener('click', () => {
                 const pos = previous.order.findIndex(task => !previous.tasks[task].done);
-                if (pos < 0) global.location.href = M.buildDoneUrl(previous.sessionId);
-                else if (pos === 1 && !previous.interTaskRestCompleted) global.location.href = M.buildRestUrl(previous.sessionId);
-                else global.location.href = M.buildTaskUrl(previous.order[pos], pos + 1, previous.sessionId);
+                if (pos < 0) M.navigate(M.buildDoneUrl(previous.sessionId));
+                else if (pos === 1 && !previous.interTaskRestCompleted) M.navigate(M.buildRestUrl(previous.sessionId));
+                else M.navigate(M.buildTaskUrl(previous.order[pos], pos + 1, previous.sessionId));
             });
         }
         refreshHint();

@@ -1,7 +1,8 @@
 // The standalone experiment keeps its original optional Supabase backend.
 // In the JATOS frame we do not even request that CDN script.
 (function (g) {
-    const flagged = new URLSearchParams(g.location.search).get('jatos') === '1';
+    const base = new URL(g.document.baseURI || g.location.href);
+    const flagged = base.searchParams.get('jatos') === '1' || new URLSearchParams(g.location.search).get('jatos') === '1';
     let bridge;
     try { if (g.parent !== g) bridge = g.parent.Exp0Jatos; } catch (_) { /* cross-origin parent */ }
     if (flagged || bridge) return;

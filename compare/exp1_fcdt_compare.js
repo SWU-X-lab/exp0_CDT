@@ -600,8 +600,9 @@ window.addEventListener('blur', () => {
 });
 
 // (7) popstate（浏览器后退 / 前进）：压入 dummy 历史项并屏蔽后退
-history.pushState({ phase: 'experiment' }, '');
+if (!window.CDTMerged?.wantsJatos?.()) history.pushState({ phase: 'experiment' }, '');
 window.addEventListener('popstate', () => {
+    if (window.CDTMerged?.wantsJatos?.()) return;
     const phase = experimentPhase;
     if (phase !== 'setup' && phase !== 'finished') {
         // 实验进行中：阻止后退，立即推回一项

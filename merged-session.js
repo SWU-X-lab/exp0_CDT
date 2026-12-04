@@ -207,7 +207,7 @@
     // 两个子任务页面在 traditional/ 或 compare/ 子目录里。跳转必须按当前页面层级
     // 补 '../'，否则从子任务页出发的相对 URL 会被解析进子目录，导致找不到页面。
     function pagePrefix() {
-        const pathname = (global.location && global.location.pathname) || '';
+        const pathname = routeUrl()?.pathname || '';
         return /\/(traditional|compare)\/[^/]*$/.test(pathname) ? '../' : '';
     }
 
@@ -228,9 +228,31 @@
         return pagePrefix() + 'index.html?phase=done&sid=' + encodeURIComponent(sessionId) + jatosSuffix();
     }
 
+    function routeUrl() {
+        if (jatosBridge() && global.document?.baseURI) return new URL(global.document.baseURI);
+        return global.location;
+    }
+
     function query() {
-        if (typeof global.location === 'undefined') return new URLSearchParams('');
-        return new URLSearchParams(global.location.search || '');
+        return new URLSearchParams(routeUrl()?.search || '');
+    }
+
+    function navigate(path) {
+        if (wantsJatos()) {
+            const bridge = jatosBridge();
+            if (!bridge || typeof bridge.navigate !== 'function') {
+                showFatal('JATOS 实验框架不可用，请不要从独立地址继续。');
+                return false;
+            }
+            return bridge.navigate(new URL(path, routeUrl().href).href);
+        }
+        global.location.href = path;
+        return true;
+    }
+
+    function reloadCurrent() {
+        if (wantsJatos()) return navigate(routeUrl().href);
+        global.location.reload();
     }
 
     function currentTask() {
@@ -317,7 +339,7 @@
         const isLast = !s.order[pos];
         const nextUrl = isLast ? buildDoneUrl(s.sessionId) : buildRestUrl(s.sessionId);
         showTransition(s, task, pos, isLast);
-        setTimeout(function () { global.location.href = nextUrl; }, 900);
+        setTimeout(function () { navigate(nextUrl); }, 900);
         return nextUrl;
     }
 
@@ -357,7 +379,7 @@
             s.tasks[task] = blankTask();
             try {
                 writeSession(s);
-                global.location.reload();
+                reloadCurrent();
             } catch (_) {
                 info.textContent = '无法写入本地会话，请不要关闭页面，联系主试。';
             }
@@ -394,7 +416,7 @@
     function prefillSubPage() {
         // The JATOS frame must follow the consolidated routes, never a standalone child.
         if (query().get('merged') !== '1') {
-            if (wantsJatos() && /\/(traditional|compare)\//.test(global.location?.pathname || '')) {
+            if (wantsJatos() && /\/(traditional|compare)\//.test(routeUrl()?.pathname || '')) {
                 showFatal('JATOS 模式请从实验首页进入，不能单独启动子任务。');
             }
             return;
@@ -497,6 +519,8 @@
         writeSession: writeSession,
         clearSession: clearSession,
         buildTaskUrl: buildTaskUrl,
+        routeUrl: routeUrl,
+        navigate: navigate,
         buildRestUrl: buildRestUrl,
         buildDoneUrl: buildDoneUrl,
         currentTask: currentTask,
