@@ -1,113 +1,27 @@
-# exp0_CDT（traditional 版 + compare 版合并实验）
+# exp0_CDT：两种变化觉察任务的合并版
 
-把 `cdt_traditional` 与 `cdt_compare` 两个版本合成**一次实验**：填写一次信息，按组别依次完成两个任务，中间强制休息 30 秒，第二个任务完成后出现结束语，最后**合并为一个 Excel 一起导出**。两个子任务的呈现、试次、指导语、作答方式、K 值计算与导出列规格均与源版本完全相同。
+从本仓库根目录的 `index.html` 开始。Traditional 与 Compare 是本仓库的普通目录，分别运行各自的任务入口，不依赖其他仓库。请用同源 HTTP（GitHub Pages 或 `python -m http.server 8000`）访问，不要双击 `file://`，也不要在实验中途更换端口或清理浏览器站点数据。
 
-> 程序与文件夹已命名为 **`exp0_CDT`**（`exp0` = 合并外壳/`session`，`exp1` = 两个子任务）。
+## 组别、编号和任务流程
 
-## 一、组别含义与匿名编号规则
+- **T**：先 Traditional，再 Compare；**C**：先 Compare，再 Traditional。类型 **L/R** 分别表示 Compare 的变化反应必须点击左/右半边的任意色块；不变反应点另一边。
+- 正式被试编号由 T/C + L/R + 五位数字组成，只读；同一次填写中的同组别/类型预览会复用，两个任务、合并长表和原任务表都使用这一编号。主试可展开「主试调试入口」，输入 `00000`；调试的工作表都用 `00000`。主试也可先选择 T/C 与 L/R 来指定调试路线；留空的部分随机分配。
+- 每个任务先显示指导语，再由被试点击「开始本任务」。正式 Compare 请求指针锁定在前、全屏在后；浏览器若不允许锁定，任务不会开始。调试不请求这两项权限。
+- 正式每任务 60 次，变化/不变 × set size 4/6 每格 15 次，洗牌后分 3 组，每组 20 次。调试跳过练习，每任务 24 次，每格 6 次，分 3 组，每组 8 次。
+- 组间反馈正确率后强制休息 15 秒。第一任务末同时显示末组和本任务总正确率；按一次 Space 后暂存，进入 30 秒任务间休息。正式倒计时不能跳过，计时结束后需重新按 Space；调试可以提前按 Space。第二任务同样先显示末组和总正确率，再按 Space 结束并导出。长按 Space 不代替下一次按键。
+- Compare 的变化位置在全场变化试次中为左/右 15/15（调试 6/6）；正式单个 set size 的 15 次只能分成 7/8 或 8/7。相容性按实际刺激所在半边与设计要求的点击半边判定，不按被试实际作答判定。
 
-### 组别（填写界面仍填 1 / 2，调试填 0）
+## 变化色、结果与中断
 
-| 组别 | 组别字母 | 运行顺序 | 说明 |
-|---|---|---|---|
-| **1** | **T** | traditional 版 → compare 版 | 先做 traditional 版，即 T 组 |
-| **2** | **C** | compare 版 → traditional 版 | 先做 compare 版，即 C 组 |
-| **0** | — | traditional 版 → compare 版 | 调试组；两个任务各 8 试次，不上传云端，编号固定 `1111` |
+- 先生成原有条件顺序和左右侧计划，再用独立的有种子随机流生成并洗牌**探测阵列中的新颜色**。九色在正式每任务出现 3 或 4 次，调试为 1 或 2 次；不平衡名额随机分给颜色。练习不占正式配额，记忆阵列不含该试次新色。变化试次只替换一个色块，不变试次不替换；变化前原色不设配额。
+- 两个任务各自暂存工作簿。完成记录要求 3 个区块及全套唯一试次，并校验条件数；反应超时是已执行试次，浏览器中断不是。中断或暂存失败会留在当前任务，提示主试并提供可用的未完成备份；按提示确认后可从当前任务开头重做，不重做已完成的上一任务。请不要以未完成文件作为正式结果。
+- 完成后下载一个 `exp0_CDT_<编号>.xlsx`（调试文件加 `DEBUG_` 前缀）。包括 `Session Info`、`All Trials` 和两个任务各自的试次表、K 值表、set size 汇总和分组表。分析逐试次时用 `All Trials`，不要把分任务的重复行再次拼入。两任务的新版本标记分别为 `cdt_traditional_exp0_v2` 和 `cdt_compare_spatial_v2_exp0_v2`。
+- 本地 Excel 先下载，随后沿用现有正式合并上传流程，调试不上传。若浏览器未触发自动下载，可点结束页的下载链接。单独访问不带合并参数的子任务入口时仍走原有独立流程。
 
-首页只需选择「组别（T/C）」和「类型（L/R）」；外壳将其转换为原程序使用的数字组别与反应映射值，任务顺序和实验数据逻辑不变。研究编号与 Subject ID 均不由被试填写。
+## 测试
 
-### 匿名被试编号自动生成规则
-
-`<组别字母 T/C><左右映射字母 L/R><5 位随机数字>`，共 7 位，例如 `TL48291`、`CR03517`。
-
-| 位 | 取值 | 来源 |
-|---|---|---|
-| 第 1 位 | `T` / `C` | 1 = 先做 traditional 版 → T；2 = 先做 compare 版 → C |
-| 第 2 位 | `L` / `R` | 反应映射「左」(`change-left`) → L；「右」(`change-right`) → R |
-| 第 3–7 位 | 5 位随机数字 | 每位 0–9 独立随机，允许前导 0 |
-
-- 正式组必须选择反应映射，因此编号一定能完整编码组别与映射；调试组（0）固定为 `1111`，不按此规则生成。
-- Subject ID 始终由首页所选组别、类型和随机数自动生成；不提供被试手填编号入口。
-- 填写界面预览的编号与最终写入会话、导出文件的编号是**同一个值**（外壳缓存并复用）。
-- 组别字母、映射字母、生成规则同时写入 Excel 的 `Session Info` sheet。
-
-## 二、运行流程
-
-1. 打开 `exp0_CDT/index.html`，选择组别（T/C）和类型（L/R）；Subject ID 根据两项选择与随机数自动生成，页面不要求被试填写编号。
-2. 点「开始实验」→ 进入第 1 个任务页面。该页**不再要求填写信息**，只显示任务名、组别（含 T/C 字母）、统一编号与「开始本任务（1/2）」按钮；点按后由该任务自己的启动逻辑请求全屏 / 指针锁定，与源版本完全一致。
-3. 第 1 个任务跑完 → 出现「任务 1/2 已完成」提示（**不单独下载 Excel**），随即进入两个任务之间的 **`between-rest.html` 强制休息 30 秒**：
-   - 倒计时字体、`rest-nudge` 休息指导语字号、颜色等全部复用 `style.css` 中 `#break-phase.match-break` 的规则，**与 block 间休息界面完全一致**；
-   - 正式组在 30 秒倒计时期间按 SPACE 无效，倒计时结束后显示等待提示，按 SPACE 进入第 2 个任务；
-   - 调试组与 block 间调试一致，倒计时未按完也可按 SPACE 跳过。
-4. 第 2 个任务同样点「开始本任务（2/2）」。
-5. **第 2 个任务跑完后才出现结束语界面**（`index.html?phase=done`：「实验结束！感谢您的参与！」，沿用子程序 `#finished-phase.match-end` 的字体、字号、颜色），同时由外壳合并数据、一次下载、一次上传。两个子程序各自的「实验结束」界面在合并模式下被屏蔽，因此**任务 1 之后不会看到结束语**。
-
-两个任务共用**同一个匿名编号**：外壳生成 Subject ID 后传给两个子程序，两版都使用同一值，因此数据可以合并到同一个被试名下。
-
-> ⚠️ **必须通过 HTTP 打开**（GitHub Pages，或本地 `python -m http.server`）。会话数据存在同源 `localStorage`，直接用 `file://` 双击打开时浏览器可能不允许跨文件共享，导致无法合并。
-
-## 三、合并导出的 Excel
-
-文件名：`exp0_CDT_<匿名编号>.xlsx`（调试组为 `DEBUG_exp0_CDT_1111.xlsx`）。全场只产生这**一个**文件，共 **10 个 sheet**：
-
-| sheet | 内容 |
-|---|---|
-| `Session Info` | 组别、组别含义、**组别字母 T/C**、统一 Subject ID、**编号生成规则**、**类型字母 L/R**、任务运行顺序、各任务试次数、导出时间 |
-| `All Trials` | 两个任务的试次合并成一张长表；`Task` 列区分任务（`exp1_fcdt_traditional` / `exp1_fcdt_compare`），`TaskOrder` 为 1/2，`Order` 为组别，`SubjectID` 为统一编号 |
-| `1 Traditional - *` | traditional 版原有的 4 个 sheet（Trial Data / K Values / Summary SetSize / Grouped Trials），前缀中的 1/2 为实际运行序号 |
-| `2 Compare - *` | compare 版原有的 4 个 sheet，列规格与 K 值结果原样保留 |
-
-组别信息同时出现在 `Session Info`、`All Trials.Order` 以及两个任务原表的 `Order` 列里；任务区分同时体现在 sheet 名与 `All Trials.Task` 列里。
-
-## 四、云端保存
-
-两个任务**不分别上传**。结束时由外壳把两批试次合并后一次写入同一个 Supabase 项目（`public.vwm_data`），每行补 `subGroup` / `Order` / `experimentType`；调试组不上传。
-
-- 若服务器缺少 compare 版 PR #2 新增的 5 个列（`responseMapping`、`plannedChangeSide`、`changeSide`、`correctClickSide`、`congruency`），完整行写入会失败，此时会按基础字段重试一次，并在结束页**明确提示**「已按基础字段上传；完整数据请以本地 Excel 为准」，不静默丢弃数据。正式收数据前建议在 Supabase SQL Editor 执行 `compare/supabase/add_spatial_mapping_columns.sql`。
-- 无论云端是否成功，**本地 Excel 始终包含两个任务的完整数据**。
-
-## 五、目录结构
-
-```
-exp0_CDT/
-├── index.html              外壳：填写界面 + 结束语 / 合并导出页
-├── between-rest.html       两个任务之间的 30 秒强制休息页（与 block 间休息同样式）
-├── merged-rest.js          休息页倒计时 / 按键控制
-├── shell.js                组别校验、统一编号（预览与落库一致）、顺序决策、跳转
-├── merged-session.js       共享会话层（休息页与两子页面各引入一行）
-├── merged-export.js        合并 workbook、一次下载、合并上传
-├── style.css / vendor/     与源版本相同的样式（新增 #done-phase.match-end）与 xlsx 库
-├── traditional/            cdt_traditional 完整副本（+ 合并钩子）
-├── compare/                cdt_compare 完整副本（+ 合并钩子）
-├── tests/merged.test.cjs   exp0_CDT 回归测试
-└── README.md / VERSION
+```sh
+node --test tests/merged.test.cjs traditional/tests/regression.cjs compare/tests/data-quality.test.cjs
 ```
 
-## 六、相对源版本改了什么
-
-「两半程序内容与设计完全不变」指的是刺激、试次矩阵、指导语、作答方式、计时、布局、K 值计算、Excel 列规格全部未动。实际改动只有以下几类：
-
-1. 两个子 HTML 各加一行 `<script src="../merged-session.js"></script>`，并递增 `?v=` 防缓存标记（现为 `20261201-exp0cdt1`）；
-2. 两个子 JS 各加**只在合并模式生效**的钩子：`saveWorkbookFile()` 改为暂存 workbook 而不下载、`finishExperiment()` 跳过单独上传、末尾把试次交给会话层；
-3. **合并模式下屏蔽子程序自己的 `finished`（实验结束）界面**，结束语只在第二个任务完成后由外壳显示；
-4. 组别注释与 `GROUP_LABELS` 文案由 FCDT/CLT 改为 traditional/compare，并补充 T/C 组别字母；
-5. `traditional/tests/regression.cjs` 的版本号断言同步；`compare/README.md` 的组别说明同步；
-6. 会话层的跳转 URL 会按当前页面层级补 `../`：从子任务页回顶层的休息页 / 结束页时不会把相对路径解析进子目录。
-
-**直接打开** `traditional/index.html` 或 `compare/index.html`（URL 不带 `merged=1`）时，会话层不介入，两个子程序与源版本等价地独立运行，仍各自导出自己的 Excel、各自显示自己的结束语。
-
-## 七、测试
-
-```bash
-cd exp0_CDT
-node --test tests/merged.test.cjs             # exp0_CDT 23 项
-node --test traditional/tests/regression.cjs  # traditional 9 项
-node --test compare/tests/data-quality.test.cjs  # compare 17 项
-```
-
-## 八、注意事项
-
-- 断点续做：会话状态存在 `localStorage`；某任务页面中途刷新会重新从该任务开头开始，已完成的前一个任务的数据不会丢。会话键为 `EXP0_CDT_SESSION_V2`，与旧 `CDT` 目录的会话互不干扰。
-- 云端写入依赖表结构与 RLS 匿名 insert 策略；上线前请用调试组以外的被试完整跑一次，确认表中有新行。
-- 页面设置了 no-store 且脚本带版本号；被试端如看到旧界面，请 `Ctrl+F5` 强刷。
-- 若需上线：本目录是独立 git 仓库，当前改动只在本地；需新建 GitHub 库并启用 Pages 后才能用链接试跑。
+测试无须克隆其他仓库。正式发布前建议在 Chrome 或 Edge 验收 T→C、C→T 两条路线（每份 120 条试次），并单独覆盖拒绝/退出指针锁定和中断备份。不要用仅走调试路径的结果替代正式浏览器验收。

@@ -79,7 +79,7 @@ let runtimeBreakLength = prefs.breakLength;
 //   1) 导出文件名   exp1_fcdt_<SubjectID>.xlsx
 //   2) 数据中的 experimentType / ExperimentType 字段
 const EXPERIMENT_NAME = 'traditional';
-const EXPERIMENT_VERSION = 'cdt_traditional';
+const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_traditional_exp0_v2' : 'cdt_traditional';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
     : 'session-' + Date.now() + '-' + Math.random().toString(16).slice(2);
@@ -147,7 +147,7 @@ let generatedId = null;
 
 function resolveParticipantID(group) {
     if (!/^[012]$/.test(group)) return '';
-    if (group === '0') return '1111';
+    if (group === '0') return '00000';
     const code = participantCodeInput ? participantCodeInput.value.trim() : '';
     if (code) return PARTICIPANT_CODE_PATTERN.test(code) ? code : '';
     if (generatedIdGroup !== group) {
@@ -226,7 +226,9 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         if (subGroupInput && subGroupInput.focus) subGroupInput.focus();
         return;
     }
-    const participantID = resolveParticipantID(subGroupValue);
+    const mergedSession = window.CDTMerged && window.CDTMerged.isMerged()
+        ? window.CDTMerged.readSession() : null;
+    const participantID = mergedSession ? mergedSession.subjectID : resolveParticipantID(subGroupValue);
     if (!participantID) {
         alert('被试代码格式不正确，请填写主试发放的 6–64 位匿名代码，或留空。');
         if (participantCodeInput) participantCodeInput.focus();
@@ -248,8 +250,6 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     p.saveLocal = true;
 
     // 全角折算复用 normalizeDigits()（与组别校验同一个 helper）
-    const mergedSession = window.CDTMerged && window.CDTMerged.isMerged()
-        ? window.CDTMerged.readSession() : null;
     p.debugMode = mergedSession ? !!mergedSession.debugMode : subGroupValue === '0';
 
     if (p.debugMode) {
@@ -273,14 +273,9 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     //   保证被试在不同时间点续做时看到的是同一条试次序列。
     formalPrngBaseSeed = p.rndSeed + 7919;   // 7919 = 质数偏移，避免与练习流撞车
 
-    // 只请求全屏，不请求 Pointer Lock；反应按键完全由 Z 和 / 处理。
-    try {
-        if (document.documentElement.requestFullscreen) {
-            await document.documentElement.requestFullscreen();
-        }
-    } catch (err) { console.warn('Fullscreen denied.', err); }
+    if (!mergedSession) await requestTaskDisplay();
 
-    if (!p.debugMode && window.CLTStorage) {
+    if (!mergedSession && !p.debugMode && window.CLTStorage) {
         try {
             const initial = await window.CLTStorage.initializeStorage({ participant: p, experiment: EXPERIMENT_NAME });
             if (!initial || initial.backend !== 'local') remoteStorage = window.CLTStorage;
@@ -316,6 +311,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
 
     switchScreen('instructions');
     experimentPhase = 'instructions';
+    if (mergedSession) showMergedStart();
 
     if (resumeNotice) {
         if (resumeStartBlock > 1) {
@@ -348,6 +344,36 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     }
 });
 
+async function requestTaskDisplay() {
+    if (!p.debugMode && document.documentElement.requestFullscreen) {
+        try { await document.documentElement.requestFullscreen(); }
+        catch (err) { console.warn('Fullscreen denied.', err); }
+    }
+    return true;
+}
+
+function showMergedStart() {
+    const button = document.getElementById('merged-instructions-start');
+    const hint = document.getElementById('legacy-start-hint');
+    if (hint) hint.classList.add('hidden');
+    button.classList.remove('hidden');
+    button.addEventListener('click', async e => {
+        if (!e.isTrusted || experimentPhase !== 'instructions') return;
+        button.disabled = true;
+        experimentPhase = 'permission_pending';
+        switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
+        const allowed = await requestTaskDisplay();
+        if (!allowed) {
+            switchScreen('instructions');
+            experimentPhase = 'instructions';
+            button.disabled = false;
+            return;
+        }
+        if (p.debugMode || resumeStartBlock > 1) startFormal();
+        else startPractice();
+    });
+}
+
 function switchScreen(screenName) {
     for (let key in screens) screens[key].classList.add('hidden');
     screens[screenName].classList.remove('hidden');
@@ -360,6 +386,7 @@ window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
+        if (window.CDTMerged && window.CDTMerged.isMerged()) return; // 保留按钮原生键盘激活。
         e.preventDefault();
         // 续做（resumeStartBlock > 1）：被试已在首次做过练习，跳过直接进正式，
         // 从上次完成的下一组继续；否则正常走练习 → 正式流程。
@@ -438,6 +465,8 @@ window.addEventListener('keydown', (e) => {
         e.stopPropagation();
         return;
     }
+    if (e.key === 'Enter' && /^cdt-partial-/.test(e.target?.id || '')) return;
+    if (experimentPhase === 'instructions' && e.target?.id === 'merged-instructions-start' && e.key === 'Enter') return;
     if (inFormField) return;                               // 表单输入：放行所有普通按键
     // 仅在保存阶段放行下载链接的 Enter，保留作答阶段的防误触规则。
     if (e.key === 'Enter' && (experimentPhase === 'upload' || experimentPhase === 'finished') &&
@@ -872,6 +901,9 @@ let resumeStartBlock = 1;
 
 function startFormal() {
     allFormalTrials = p.debugMode ? buildDebugTrials() : buildFormalTrials();
+    if (window.CDTMerged && window.CDTMerged.isMerged()) {
+        window.CDTMerged.assignProbeColors(allFormalTrials, p.rndSeed ^ 0xDA572E09);
+    }
     // 调试计划为 24 试次；正式计划为 60 试次，均由 prefs 与 block 参数保证完整切分。
     if (!p.debugMode) verifyFormalTrials(allFormalTrials);
 
@@ -925,7 +957,7 @@ async function runTrial() {
         studyDuration: condition.studyDuration,   // 本试次的记忆阵列呈现时长（计划的）
         isChange: condition.change,
         // 与 exp1_clt 一致：实验类型字段直接写实验名称（exp1_fcdt）
-        experimentType: EXPERIMENT_VERSION === 'cdt_traditional' ? 'traditional' : EXPERIMENT_NAME
+        experimentType: 'traditional'
     };
 
     // ITI
@@ -941,7 +973,9 @@ async function showMemoryArray(condition) {
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
     let colorIndexArr = [0,1,2,3,4,5,6,7,8];
     shuffleArray(colorIndexArr);
-    activeColors = colorIndexArr.slice(0, condition.setSize);
+    activeColors = condition.plannedProbeColor === undefined
+        ? colorIndexArr.slice(0, condition.setSize)
+        : window.CDTMerged.memoryColors(colorIndexArr, condition.setSize, condition);
     activeLocs = getStimLocs(condition.setSize, canvas.width / 2, canvas.height / 2);
 
     trialData.itemLocs = JSON.stringify(activeLocs.map(l => [Math.round(l.x), Math.round(l.y)]));
@@ -973,10 +1007,12 @@ async function showMemoryArray(condition) {
     }
     changeColorIdx = newColorPool[randInt(0, newColorPool.length - 1)];
 
-    trialData.origColorIdx = sColor;
-    trialData.probeColorIdx = changeColorIdx;
+    const isChange = condition.change === 1;
+    if (isChange && condition.plannedProbeColor !== undefined) changeColorIdx = condition.plannedProbeColor;
+    trialData.origColorIdx = isChange ? sColor : null;
+    trialData.probeColorIdx = isChange ? changeColorIdx : null;
     trialData.changeColorRGB = condition.change === 1 ? JSON.stringify(colors_9[changeColorIdx]) : null;
-    trialData.changeItem = changeItemIdx;
+    trialData.changeItem = isChange ? changeItemIdx : null;
 
     showProbe(condition);
 }
@@ -1032,6 +1068,10 @@ function recordResponse(responseType, interrupted = false) {
 
     const completedRow = prepareStorageRow(trialData);
     stimData.push(completedRow);
+    if (interrupted && window.CDTMerged && window.CDTMerged.isMerged()) {
+        void finishExperiment(false);
+        return;
+    }
     if (remoteStorage) void remoteStorage.saveTrial(completedRow);
 
     // ITI
@@ -1148,11 +1188,11 @@ function nextBlock() {
 // 最后一组反馈画面按空格后保存。
 // 仍保留被试人口统计学字段回填（subName / subGender / subAge / subIdCard / subPhone / subjectID / rndSeed），
 // 仅去掉 tired / attention 量表字段的回填。
-async function finishExperiment() {
+async function finishExperiment(completedNormally = true) {
+    if (experimentPhase === 'upload' || experimentPhase === 'finished') return;
     // === exp0_CDT 合并钩子：由外壳启动时，本任务只暂存数据、不单独导出/上传 ===
     const CDT_MERGED = !!(window.CDTMerged && window.CDTMerged.isMerged());
-    // 问卷已去：实验只要走到这里就算正常完成；调试模式仍会通过其它流程提前退出。
-    const completedNormally = stimData.length > 0;
+    completedNormally = completedNormally && stimData.length > 0;
     experimentPhase = 'upload';
     // 合并模式：子程序自己的「实验结束」界面不显示。结束语只在第二个任务完成后
     // 由外壳 index.html?phase=done 统一显示；任务 1 完成后先进入 30 秒强制休息。
@@ -1232,7 +1272,7 @@ async function finishExperiment() {
 
     // === exp0_CDT 合并钩子：记录本任务完成，进入下一个任务（或回到外壳合并导出）===
     if (CDT_MERGED) {
-        window.CDTMerged.finishTask(stimData);
+        window.CDTMerged.finishTask(stimData, completedNormally, allFormalTrials);
         return;
     }
 }

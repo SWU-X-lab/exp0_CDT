@@ -71,7 +71,7 @@ let runtimeBreakLength = prefs.breakLength;
 //   1) 导出文件名   exp1_fcdt_<SubjectID>.xlsx
 //   2) 数据中的 experimentType / ExperimentType 字段
 const EXPERIMENT_NAME = 'compare';
-const EXPERIMENT_VERSION = 'cdt_compare_spatial_v2';
+const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_compare_spatial_v2_exp0_v2' : 'cdt_compare_spatial_v2';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
     : 'session-' + Date.now() + '-' + Math.random().toString(16).slice(2);
@@ -180,7 +180,7 @@ if (subGroupInput) subGroupInput.addEventListener('input', updateSubjectID);
 if (participantCodeInput) participantCodeInput.addEventListener('input', updateSubjectID);
 
 function experimentStorage() {
-    return p.debugMode ? null : (window.CLTStorage || null);
+    return p.debugMode || (window.CDTMerged && window.CDTMerged.isMerged()) ? null : (window.CLTStorage || null);
 }
 
 // 掩蔽身份证号（用于数据导出，保护隐私）
@@ -295,58 +295,7 @@ async function startExperiment() {
     //   保证被试在不同时间点续做时看到的是同一条试次序列。
     formalPrngBaseSeed = p.rndSeed + 7919;   // 7919 = 质数偏移，避免与练习流撞车
 
-    // 正式模式使用 Pointer Lock，保证虚拟光标可以覆盖整屏。
-    // 调试模式不请求 Pointer Lock / 全屏：浏览器权限弹窗或 pointerlockchange
-    // 等待可能使短流程看起来卡死；调试时使用普通 mousemove 增量即可完成测试。
-    let fullscreenPromise = null;
-    // 正式与调试模式均请求全屏；必须由本次开始按钮的用户交互触发。
-    try {
-        if (document.documentElement.requestFullscreen) {
-            fullscreenPromise = document.documentElement.requestFullscreen();
-        }
-    } catch (err) { console.warn('Fullscreen denied.', err); }
-    if (!p.debugMode) {
-        if (!canvas.requestPointerLock) {
-            alert('当前浏览器不支持鼠标指针锁定，请使用最新版 Chrome 或 Edge。实验未开始。');
-            return;
-        }
-        let lockPromise;
-        try {
-            lockPromise = canvas.requestPointerLock();
-        } catch (err) {
-            alert('无法锁定鼠标指针，请允许浏览器锁定鼠标后重试。实验未开始。');
-            return;
-        }
-        if (lockPromise && typeof lockPromise.then === 'function') {
-            try { await lockPromise; } catch (err) {
-                alert('浏览器未允许锁定鼠标指针，实验未开始。请重新点击开始并允许锁定。');
-                return;
-            }
-        }
-        // Pointer Lock 状态通过 pointerlockchange 异步更新，不能立即读取。
-        if (document.pointerLockElement !== canvas) {
-            const locked = await new Promise(resolve => {
-                let settled = false;
-                const finish = value => {
-                    if (settled) return;
-                    settled = true;
-                    document.removeEventListener('pointerlockchange', onChange);
-                    clearTimeout(timer);
-                    resolve(value);
-                };
-                const onChange = () => finish(document.pointerLockElement === canvas);
-                const timer = setTimeout(() => finish(false), 1500);
-                document.addEventListener('pointerlockchange', onChange);
-            });
-            if (!locked) {
-                alert('鼠标指针锁定未生效，实验未开始。请重新点击开始并允许锁定。');
-                return;
-            }
-        }
-        if (fullscreenPromise && typeof fullscreenPromise.then === 'function') {
-            try { await fullscreenPromise; } catch (err) { console.warn('Fullscreen denied.', err); }
-        }
-    }
+    if (!mergedSession && !(await requestTaskDisplay())) return;
 
     const storage = experimentStorage();
     try {
@@ -385,6 +334,7 @@ async function startExperiment() {
 
     switchScreen('instructions');
     experimentPhase = 'instructions';
+    if (mergedSession) showMergedStart();
 
     if (resumeNotice) {
         if (resumeStartBlock > 1) {
@@ -417,6 +367,70 @@ async function startExperiment() {
     }
 }
 
+async function requestTaskDisplay() {
+    if (p.debugMode) return true;
+    if (!canvas.requestPointerLock) {
+        alert('当前浏览器不支持鼠标指针锁定，请使用 Chrome 或 Edge。');
+        return false;
+    }
+    try {
+        // 先请求 Pointer Lock，再请求全屏；必须在同一次真实点击中同步发起。
+        const lock = canvas.requestPointerLock();
+        const fullscreen = document.documentElement.requestFullscreen
+            ? Promise.resolve(document.documentElement.requestFullscreen()).catch(err => console.warn('Fullscreen denied.', err))
+            : Promise.resolve();
+        if (lock && typeof lock.then === 'function') await lock;
+        if (document.pointerLockElement !== canvas) {
+            const locked = await new Promise(resolve => {
+                const finish = value => {
+                    document.removeEventListener('pointerlockchange', onChange);
+                    document.removeEventListener('pointerlockerror', onError);
+                    clearTimeout(timer);
+                    resolve(value);
+                };
+                const onChange = () => finish(document.pointerLockElement === canvas);
+                const onError = () => finish(false);
+                const timer = setTimeout(onError, 1500);
+                document.addEventListener('pointerlockchange', onChange);
+                document.addEventListener('pointerlockerror', onError);
+            });
+            if (!locked) throw new Error('未获得鼠标指针锁定');
+        }
+        await fullscreen;
+        if (document.pointerLockElement !== canvas) throw new Error('鼠标指针锁定已解除');
+        return true;
+    } catch (error) {
+        try {
+            if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
+            if (document.exitFullscreen && document.fullscreenElement) await document.exitFullscreen();
+        } catch (_) { /* 恢复指导语，允许重试。 */ }
+        alert('无法锁定鼠标，任务未开始。请允许锁定后点击「开始本任务」重试。');
+        return false;
+    }
+}
+
+function showMergedStart() {
+    const button = document.getElementById('merged-instructions-start');
+    const hint = document.getElementById('legacy-start-hint');
+    if (hint) hint.classList.add('hidden');
+    button.classList.remove('hidden');
+    button.addEventListener('click', async e => {
+        if (!e.isTrusted || experimentPhase !== 'instructions') return;
+        button.disabled = true;
+        experimentPhase = 'permission_pending';
+        switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
+        const allowed = await requestTaskDisplay();
+        if (!allowed) {
+            switchScreen('instructions');
+            experimentPhase = 'instructions';
+            button.disabled = false;
+            return;
+        }
+        if (p.debugMode || resumeStartBlock > 1) startFormal();
+        else startPractice();
+    });
+}
+
 function switchScreen(screenName) {
     for (let key in screens) screens[key].classList.add('hidden');
     screens[screenName].classList.remove('hidden');
@@ -429,6 +443,7 @@ window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
+        if (window.CDTMerged && window.CDTMerged.isMerged()) return; // 保留按钮原生键盘激活。
         e.preventDefault();
         // 续做（resumeStartBlock > 1）：被试已在首次做过练习，跳过直接进正式，
         // 从上次完成的下一组继续；否则正常走练习 → 正式流程。
@@ -509,6 +524,8 @@ window.addEventListener('keydown', (e) => {
     }
     if ((experimentPhase === 'upload' || experimentPhase === 'finished') && e.key === 'Enter' &&
         (e.target?.id === 'upload-manual-download-link' || e.target?.id === 'manual-download-link')) return;
+    if (e.key === 'Enter' && /^cdt-partial-/.test(e.target?.id || '')) return;
+    if (experimentPhase === 'instructions' && e.target?.id === 'merged-instructions-start' && e.key === 'Enter') return;
     if (inFormField) return;                               // 表单输入：放行所有普通按键
     if (e.key === 'Escape') {                              // 屏蔽 Esc 退出全屏
         e.preventDefault();
@@ -711,7 +728,7 @@ function prepareProbeChange(condition, row) {
     const newColorPool = unused.length ? unused : palette.filter(c => c !== origColor);
     row.changeItem = item;
     row.origColorIdx = origColor;
-    row.probeColorIdx = newColorPool[Math.floor(colorDraw * newColorPool.length)];
+    row.probeColorIdx = condition.plannedProbeColor ?? newColorPool[Math.floor(colorDraw * newColorPool.length)];
     row.changeColorRGB = JSON.stringify(colors_9[row.probeColorIdx]);
     row.changeSide = locationSide(activeLocs[item].x);
     row.congruency = row.changeSide === row.correctClickSide ? 'congruent' : 'incongruent';
@@ -987,6 +1004,9 @@ let resumeStartBlock = 1;
 
 function startFormal() {
     allFormalTrials = p.debugMode ? buildDebugTrials() : buildFormalTrials();
+    if (window.CDTMerged && window.CDTMerged.isMerged()) {
+        window.CDTMerged.assignProbeColors(allFormalTrials, p.rndSeed ^ 0xCB51A835);
+    }
     // 调试计划为 24 试次；正式计划为 60 试次，均由 prefs 与 block 参数保证完整切分。
     if (!p.debugMode && !verifyFormalTrials(allFormalTrials)) {
         endInterruptedSession('formal_schedule_invalid');
@@ -1055,7 +1075,9 @@ async function showMemoryArray(condition) {
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
     let colorIndexArr = [0,1,2,3,4,5,6,7,8];
     shuffleArray(colorIndexArr);
-    activeColors = colorIndexArr.slice(0, condition.setSize);
+    activeColors = condition.plannedProbeColor === undefined
+        ? colorIndexArr.slice(0, condition.setSize)
+        : window.CDTMerged.memoryColors(colorIndexArr, condition.setSize, condition);
     activeLocs = getStimLocs(condition.setSize, canvas.width / 2, canvas.height / 2);
 
     trialData.itemLocs = JSON.stringify(activeLocs.map(l => [Math.round(l.x), Math.round(l.y)]));
@@ -1167,8 +1189,8 @@ const BREAK_MIN_SECONDS = 15;   // block 间强制休息 15 秒
 
 // 计算某个 block 的正确率（%）
 function blockAccuracyPct(blockNo) {
-    let rows = stimData.filter(d => d.block === blockNo);
-    if (rows.length === 0) return 0;
+    const rows = stimData.filter(d => d.block === blockNo && d.TrialStatus !== 'interrupted');
+    if (rows.length === 0) return null;
     return Math.round(rows.reduce((s, d) => s + d.accuracy, 0) / rows.length * 100);
 }
 
@@ -1221,7 +1243,7 @@ function showFinalAccuracyScreen(blockAcc) {
 function showBreakScreen(blockAcc) {
     switchScreen('break');
     experimentPhase = 'break_countdown';
-    document.getElementById('rest-acc').innerText = `您的正确率为 ${blockAcc}%`;
+    document.getElementById('rest-acc').innerText = blockAcc === null ? '暂无有效试次' : `您的正确率为 ${blockAcc}%`;
     startBreakCountdown();
 }
 
@@ -1369,7 +1391,8 @@ async function finishExperiment(completedNormally = true) {
 
     // === exp0_CDT 合并钩子：记录本任务完成，进入下一个任务（或回到外壳合并导出）===
     if (CDT_MERGED) {
-        window.CDTMerged.finishTask(stimData);
+        experimentPhase = 'finished'; // 程序主动跳转，不触发 beforeunload 警告。
+        window.CDTMerged.finishTask(stimData, completedNormally, allFormalTrials);
         return;
     }
 }
@@ -1939,7 +1962,7 @@ window.addEventListener('mousemove', (e) => {
 // 指针锁定状态：探测阶段使用锁定后的相对位移驱动虚拟光标。
 function endInterruptedSession(reason) {
     const phase = experimentPhase;
-    if (endingEarly || phase === 'setup' || phase === 'ending_wait' || phase === 'upload' || phase === 'finished') return;
+    if (endingEarly || phase === 'setup' || phase === 'instructions' || phase === 'permission_pending' || phase === 'ending_wait' || phase === 'upload' || phase === 'finished') return;
     endingEarly = true;
     clearTimeout(responseTimeoutTimer);
     responseTimeoutTimer = null;

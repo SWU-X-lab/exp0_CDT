@@ -18,7 +18,7 @@
     <script src="src/storage/index.js"></script>
     <!-- exp0_CDT 会话层：仅在由外壳 exp0_CDT/index.html 启动（URL 带 merged=1）时介入；
          直接打开本页面时完全不干预，程序行为与源版本一致。 -->
-    <script src="../merged-session.js"></script>
+    <script src="../merged-session.js?v=20261204-exp0cdt2"></script>
 </head>
 
 <body>
@@ -117,7 +117,8 @@
                     <p>如果您认为<strong>发生变化</strong>，请按键盘【/】键</p>
                     <p>请在保证准确的情况下尽快做出反应</p>
                     <p>请在<b>4 秒内</b>做出反应，超时将视为未作答</p>
-                    <p style="font-weight:bold;">请仔细阅读指导语，理解后按【SPACE】键【开始练习】</p>
+                    <p id="legacy-start-hint" style="font-weight:bold;">请仔细阅读指导语，理解后按【SPACE】键【开始练习】</p>
+                    <button type="button" class="btn primary hidden" id="merged-instructions-start">开始本任务</button>
                 </div>
             </div>
         </div>
@@ -148,7 +149,8 @@
     <div id="final-accuracy-phase" class="screen hidden match-break">
         <div class="rest-stack">
             <p class="rest-acc" id="final-acc">本组正确率为 0%</p>
-            <p class="rest-nudge">实验已全部完成</p>
+            <p class="rest-acc" id="final-task-acc"></p>
+            <p class="rest-nudge">本任务试次已结束</p>
             <p class="rest-hint">请按【SPACE】键继续</p>
         </div>
     </div>
@@ -166,7 +168,7 @@
         </div>
     </div>
 
-    <script src="exp1_fcdt_traditional.js?v=20261201-exp0cdt1"></script>
+    <script src="exp1_fcdt_traditional.js?v=20261204-exp0cdt2"></script>
 </body>
 
 </html>
