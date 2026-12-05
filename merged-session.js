@@ -18,7 +18,8 @@
 (function (global) {
     'use strict';
 
-    const SESSION_KEY = 'EXP0_CDT_SESSION_V2';
+    // 新版本不接续旧版本留下的可能不完整的完成记录。
+    const SESSION_KEY = 'EXP0_CDT_SESSION_V3';
     // 与两个源版本一致的匿名代码规则：6–64 位，字母或数字开头，可含下划线与连字符。
     const PARTICIPANT_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$/;
 
@@ -104,8 +105,29 @@
         return generateSubjectID(g, responseMapping);
     }
 
+    function assignProbeColors(trials, seed) {
+        let state = seed >>> 0;
+        const shuffle = list => {
+            for (let i = list.length - 1; i > 0; i--) {
+                state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+                const j = Math.floor(state / 0x100000000 * (i + 1));
+                [list[i], list[j]] = [list[j], list[i]];
+            }
+            return list;
+        };
+        const changeTrials = trials.filter(t => t.change === 1);
+        const palette = shuffle(Array.from({ length: 9 }, (_, color) => color));
+        const quota = shuffle(Array.from({ length: changeTrials.length }, (_, i) => palette[i % 9]));
+        for (let i = 0; i < changeTrials.length; i++) changeTrials[i].plannedProbeColor = quota[i];
+        return trials;
+    }
+
+    function memoryColors(shuffledPalette, size, condition) {
+        return shuffledPalette.filter(color => color !== condition.plannedProbeColor).slice(0, size);
+    }
+
     function blankTask() {
-        return { done: false, workbookB64: '', trialCount: 0, fileName: '', finishedAt: '' };
+        return { done: false, status: 'pending', workbookB64: '', trialCount: 0, fileName: '', finishedAt: '' };
     }
 
     function createSession(opts) {
@@ -113,13 +135,13 @@
         const group = Number(normalizeDigits(o.group));
         const mapping = String(o.responseMapping || '');
         return {
-            version: 1,
+            version: 2,
             sessionId: makeId(),
             group: group,
-            debugMode: !!o.debugMode,
+            debugMode: group === 0,
             assignedGroup: Number(o.assignedGroup || group),
             // 外壳把预览过的编号显式传入，保证界面显示与最终落库的是同一个值。
-            subjectID: (typeof o.subjectID === 'string' && o.subjectID)
+            subjectID: group === 0 ? '00000' : (typeof o.subjectID === 'string' && o.subjectID)
                         ? o.subjectID
                         : resolveSubjectID(group, o.participantCode, mapping),
             participantCode: String(o.participantCode || '').trim(),
@@ -136,7 +158,7 @@
             const raw = global.localStorage && global.localStorage.getItem(SESSION_KEY);
             if (!raw) return null;
             const s = JSON.parse(raw);
-            return (s && s.version === 1 && s.tasks && Array.isArray(s.order)) ? s : null;
+            return (s && s.version === 2 && s.tasks && Array.isArray(s.order)) ? s : null;
         } catch (e) { return null; }
     }
 
@@ -195,6 +217,7 @@
 
     // ---- 子任务结束时：暂存 workbook 与试次行 ----
     // 由两个子程序 saveWorkbookFile() 的合并钩子调用；不触发下载。
+    let currentWorkbook = null;
     function saveWorkbook(wb, fileName) {
         if (typeof global.XLSX === 'undefined') throw new Error('Excel 导出库 (xlsx) 未加载');
         const b64 = global.XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
@@ -202,30 +225,115 @@
         if (!b64 || b64.slice(0, 2) !== 'UE') throw new Error('生成的 Excel 内容异常');
         const s = readSession();
         const task = currentTask();
-        if (!s || !task) throw new Error('合并会话或任务标识缺失，无法暂存 Excel');
+        if (!isMerged() || !s || !task) throw new Error('合并会话或任务标识缺失，无法暂存 Excel');
+        currentWorkbook = { b64, fileName, sessionId: s.sessionId, task };
         s.tasks[task].workbookB64 = b64;
         s.tasks[task].fileName = fileName;
         writeSession(s);
         return b64.length;
     }
 
-    // 记录本任务完成：第一个任务 → 30 秒强制休息页；第二个任务 → 结束语 / 合并导出页。
-    function finishTask(trials) {
-        const s = readSession();
-        const task = currentTask();
-        if (!s || !task) return;
+    function completeTrialPlan(trials, debugMode, plan) {
+        const perBlock = debugMode ? 8 : 20;
+        const perCell = debugMode ? 6 : 15;
+        if (!Array.isArray(trials) || trials.length !== perBlock * 3) return false;
+        if (plan && plan.length !== trials.length) return false;
+        const seen = new Set(), counts = new Map();
+        for (const row of trials) {
+            if (!row || !['valid', 'timeout'].includes(row.TrialStatus)) return false;
+            const n = row.TrialGlobal;
+            if (!Number.isInteger(n) || n < 1 || n > perBlock * 3 || seen.has(n) ||
+                row.block !== Math.ceil(n / perBlock) || row.trial !== (n - 1) % perBlock + 1 ||
+                ![4, 6].includes(row.setSize) || ![0, 1].includes(row.isChange)) return false;
+            if (plan) {
+                const expected = plan[n - 1];
+                if (expected.setSize !== row.setSize || expected.change !== row.isChange ||
+                    (expected.change === 1 && expected.plannedProbeColor !== row.probeColorIdx) ||
+                    (expected.plannedChangeSide && expected.plannedChangeSide !== row.changeSide)) return false;
+            }
+            seen.add(n);
+            const key = row.setSize + '|' + row.isChange;
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        return counts.size === 4 && [...counts.values()].every(count => count === perCell);
+    }
+
+    // 保存和完成分开：任一异常都不得触发下一页或正式合并/上传。
+    function finishTask(trials, completedNormally = true, plan) {
+        const s = readSession(), task = currentTask();
+        if (!isMerged() || !s || !task) return null;
         const pos = Number(query().get('pos') || 1);
-        if (!s.tasks[task].workbookB64) throw new Error('本任务工作簿尚未暂存，不能继续。');
-        s.tasks[task].done = true;
-        s.tasks[task].trialCount = Array.isArray(trials) ? trials.length : 0;
-        s.tasks[task].finishedAt = new Date().toISOString();
-        writeSession(s);
+        const state = s.tasks[task];
+        if (state.done || (pos === 2 && !s.tasks[s.order[0]].done)) return null;
+        const valid = completedNormally && completeTrialPlan(trials, s.debugMode, plan);
+        const stagedHere = currentWorkbook?.sessionId === s.sessionId && currentWorkbook.task === task &&
+            currentWorkbook.b64 === state.workbookB64;
+        state.done = !!(valid && stagedHere);
+        state.status = state.done ? 'complete' : 'partial';
+        state.trialCount = Array.isArray(trials) ? trials.length : 0;
+        state.finishedAt = state.done ? new Date().toISOString() : '';
+        try {
+            writeSession(s);
+        } catch (error) {
+            showPartial(s, task, pos, '本地会话写入失败，请先下载备份并联系主试。');
+            return null;
+        }
+        if (!state.done) {
+            showPartial(s, task, pos, valid ? '数据暂存失败，请联系主试。' : '本任务未完整完成，不会进入下一任务或正式合并。');
+            return null;
+        }
 
         const isLast = !s.order[pos];
         const nextUrl = isLast ? buildDoneUrl(s.sessionId) : buildRestUrl(s.sessionId);
         showTransition(s, task, pos, isLast);
         setTimeout(function () { global.location.href = nextUrl; }, 900);
         return nextUrl;
+    }
+
+    function showPartial(s, task, pos, detail) {
+        if (typeof document === 'undefined' || !document.body) return;
+        let box = document.getElementById('cdt-partial');
+        if (box) return;
+        box = document.createElement('section');
+        box.id = 'cdt-partial';
+        box.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#fff;color:#222;display:grid;place-items:center;padding:24px;text-align:center');
+        const content = document.createElement('div');
+        const heading = document.createElement('h2');
+        heading.textContent = '本任务未完成，请联系主试';
+        content.appendChild(heading);
+        const info = document.createElement('p');
+        info.textContent = detail + ' 如需重做，请先保存可用备份；重做将从当前任务开头开始，已完成的另一半不会重做。';
+        content.appendChild(info);
+        const workbook = (currentWorkbook?.sessionId === s.sessionId && currentWorkbook.task === task ? currentWorkbook : null)
+            || (s.tasks[task].workbookB64 && {
+            b64: s.tasks[task].workbookB64, fileName: s.tasks[task].fileName
+        });
+        if (workbook) {
+            const link = document.createElement('a');
+            const bytes = Uint8Array.from(atob(workbook.b64), ch => ch.charCodeAt(0));
+            link.href = global.URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+            link.download = 'PARTIAL_' + workbook.fileName;
+            link.id = 'cdt-partial-download';
+            link.textContent = '下载本任务备份（未完成）';
+            content.appendChild(link);
+        }
+        const restart = document.createElement('button');
+        restart.type = 'button';
+        restart.id = 'cdt-partial-restart';
+        restart.textContent = '主试确认后重做本任务';
+        restart.addEventListener('click', () => {
+            if (!global.confirm('确认已处理备份，并从头重做当前任务吗？')) return;
+            s.tasks[task] = blankTask();
+            try {
+                writeSession(s);
+                global.location.reload();
+            } catch (_) {
+                info.textContent = '无法写入本地会话，请不要关闭页面，联系主试。';
+            }
+        });
+        content.appendChild(restart);
+        box.appendChild(content);
+        document.body.appendChild(box);
     }
 
     function showTransition(s, task, pos, isLast) {
@@ -253,7 +361,8 @@
     // 在 DOMContentLoaded 时执行；此时实验脚本已完成事件绑定，且 setup 阶段的 DOM 齐全。
     // 保留 #start-btn 不变，因此两个源程序的启动逻辑完全不需要改动。
     function prefillSubPage() {
-        if (!isMerged()) return;
+        if (query().get('merged') !== '1') return;
+        if (!isMerged()) return showFatal('合并会话无效，请从 exp0_CDT 首页重新开始。');
         const s = readSession();
         const task = currentTask();
         const pos = Number(query().get('pos') || 1);
@@ -269,6 +378,18 @@
             return;
         }
 
+        if (s.tasks[task].done) {
+            showFatal('本任务已完成，请勿重复启动。');
+            return;
+        }
+        if (pos === 2 && !s.tasks[s.order[0]].done) {
+            showFatal('第一个任务尚未完成，不能进入第二个任务。');
+            return;
+        }
+        if (s.tasks[task].status === 'partial') {
+            showPartial(s, task, pos, '检测到当前任务的未完成记录。');
+            return;
+        }
         const doc = global.document;
         const setVal = function (id, value) {
             const el = doc.getElementById(id);
@@ -345,6 +466,9 @@
         isMerged: isMerged,
         saveWorkbook: saveWorkbook,
         finishTask: finishTask,
+        completeTrialPlan: completeTrialPlan,
+        assignProbeColors: assignProbeColors,
+        memoryColors: memoryColors,
         prefillSubPage: prefillSubPage
     };
 

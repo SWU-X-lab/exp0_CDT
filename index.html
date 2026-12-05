@@ -13,9 +13,9 @@
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="vendor/xlsx.full.min.js"></script>
-    <script src="merged-session.js"></script>
-    <script src="merged-export.js"></script>
-    <script src="shell.js"></script>
+    <script src="merged-session.js?v=20261204-exp0cdt2"></script>
+    <script src="merged-export.js?v=20261204-exp0cdt2"></script>
+    <script src="shell.js?v=20261204-exp0cdt2"></script>
 </head>
 
 <body>
@@ -47,9 +47,16 @@
                 </div>
                 <div class="form-group">
                     <label for="subjectID">被试编号</label>
-                    <input type="text" id="subjectID" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="选择组别和类型后自动生成">
+                    <input type="text" id="subjectID" readonly placeholder="选择组别和类型后自动生成">
                 </div>
 
+                <details>
+                    <summary>主试调试入口</summary>
+                    <label for="debug-code">调试编号</label>
+                    <input type="text" id="debug-code" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="00000">
+                    <button type="button" id="debug-start-btn" class="btn">开始调试</button>
+                </details>
+                <p id="shell-status" role="status"></p>
                 <button type="button" id="start-btn" class="btn primary">开始实验</button>
             </form>
 

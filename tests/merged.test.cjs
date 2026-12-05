@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const SOURCE_ROOT = path.resolve(ROOT, '..');
+
 
 // ---- 运行环境：模块是 IIFE，挂到 global 上；XLSX 用程序自带的 vendor ----
 const store = new Map();
@@ -155,9 +155,9 @@ test('首页选择映射到原有内部组别和反应映射值', () => {
     assert.match(shell, /mappingLetter === 'L' \? 'change-left' : mappingLetter === 'R' \? 'change-right'/);
     assert.match(shell, /M\.generateSubjectID\(v\.group, v\.mapping\)/);
     assert.doesNotMatch(shell, /resolveSubjectID/);
-    assert.match(shell, /participantCode: ''/);
-    assert.match(shell, /M\.generateSubjectID\(group, mapping\)/);
-    assert.match(shell, /enteredID === '00000'/);
+    assert.match(html, /id="subjectID" readonly/);
+    assert.match(html, /id="debug-code"/);
+    assert.match(shell, /subjectID: debug \? '00000' : byId\('subjectID'\)\.value/);
 });
 
 test('createSession 可复用外壳预览过的编号，保证显示与落库一致', () => {
@@ -174,7 +174,7 @@ test('会话读写、任务 URL、休息 URL 与结束 URL', () => {
     M.writeSession(s);
     const back = M.readSession();
     assert.equal(back.sessionId, s.sessionId);
-    assert.deepEqual(back.tasks.traditional, { done: false, workbookB64: '', trialCount: 0, fileName: '', finishedAt: '' });
+    assert.deepEqual(back.tasks.traditional, { done: false, status: 'pending', workbookB64: '', trialCount: 0, fileName: '', finishedAt: '' });
 
     const first = M.buildTaskUrl(s.order[0], 1, s.sessionId);
     assert.match(first, /^traditional\/index\.html\?merged=1&task=traditional&pos=1&sid=/);
@@ -251,8 +251,8 @@ test('两个子程序都引入会话层、组别文案已更新、且合并时�
     for (const rel of ['traditional/index.html', 'traditional/exp1_fcdt_traditional.html',
                        'compare/index.html', 'compare/exp1_fcdt_compare.html']) {
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-        assert.match(html, /<script src="\.\.\/merged-session\.js"><\/script>/, rel);
-        assert.match(html, /exp1_fcdt_.*\.js\?v=20261201-exp0cdt1/, rel);
+        assert.match(html, /<script src="\.\.\/merged-session\.js\?v=20261204-exp0cdt2"><\/script>/, rel);
+        assert.match(html, /exp1_fcdt_.*\.js\?v=20261204-exp0cdt2/, rel);
     }
     for (const rel of ['traditional/exp1_fcdt_traditional.js', 'compare/exp1_fcdt_compare.js']) {
         const js = fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -260,7 +260,7 @@ test('两个子程序都引入会话层、组别文案已更新、且合并时�
         assert.match(js, /2 = 先做 compare 版，再做 traditional 版/);
         // 合并钩子：saveWorkbookFile 只暂存、不下载；finishExperiment 末尾交给会话层
         assert.match(js, /window\.CDTMerged\.saveWorkbook\(wb, fileName\)/);
-        assert.match(js, /window\.CDTMerged\.finishTask\(stimData\)/);
+        assert.match(js, /window\.CDTMerged\.finishTask\(stimData, completedNormally, allFormalTrials\)/);
         assert.match(js, /const CDT_MERGED = !!\(window\.CDTMerged && window\.CDTMerged\.isMerged\(\)\)/);
         // 结束语界面的抑制
         if (rel.indexOf('traditional') !== -1) {
@@ -283,7 +283,7 @@ test('休息页：30 秒倒计时、复用 block 间休息的全部样式类', (
         assert.match(html, new RegExp('class="' + cls + '"'), cls);
     }
     assert.match(html, /id="rest-countdown">30</);
-    assert.match(html, /<script src="merged-rest\.js"><\/script>/);
+    assert.match(html, /<script src="merged-rest\.js\?v=20261204-exp0cdt2"><\/script>/);
     assert.equal(R.REST_SECONDS, 30);
     assert.match(js, /REST_SECONDS/);
     for (const sel of ['#break-phase.match-break .rest-acc',
@@ -329,6 +329,7 @@ function withRestMocks(session, fn) {
 test('正式组：强制 30 秒，倒计时内 SPACE 无效，结束后 SPACE 进入任务 2', () => {
     resetStore();
     const s = M.createSession({ group: 1, responseMapping: 'change-left' });
+    s.tasks.traditional.done = true;
     M.writeSession(s);
     withRestMocks(s, (nodes, getKey, getTick) => {
         const state = R.run();
@@ -339,6 +340,8 @@ test('正式组：强制 30 秒，倒计时内 SPACE 无效，结束后 SPACE �
         for (let i = 0; i < 30; i++) getTick()();
         assert.equal(state.countdownDone, true);
         assert.equal(nodes['rest-wait']._hidden.has('hidden'), false);
+        getKey()({ code: 'Space', repeat: true, preventDefault() {} });
+        assert.equal(global.location.href, '', '长按不能自动跳转');
         getKey()({ code: 'Space', preventDefault() {} });
         assert.match(global.location.href, /^compare\/index\.html\?merged=1&task=compare&pos=2&sid=/);
     });
@@ -347,6 +350,7 @@ test('正式组：强制 30 秒，倒计时内 SPACE 无效，结束后 SPACE �
 test('调试组：任务间休息可按 SPACE 立即跳过（与 block 间调试一致）', () => {
     resetStore();
     const s = M.createSession({ group: 0, debugMode: true, assignedGroup: 1, responseMapping: '' });
+    s.tasks.traditional.done = true;
     M.writeSession(s);
     assert.equal(s.subjectID, '00000');
     withRestMocks(s, (nodes, getKey) => {
@@ -356,6 +360,17 @@ test('调试组：任务间休息可按 SPACE 立即跳过（与 block 间调试
         assert.match(global.location.href, /^compare\/index\.html\?merged=1&task=compare&pos=2&sid=/);
     });
 });
+
+function planRows(debug = false) {
+    const perCell = debug ? 6 : 15;
+    const perBlock = debug ? 8 : 20;
+    let n = 0;
+    return [4, 6].flatMap(setSize => [0,1].flatMap(isChange => Array.from({ length: perCell }, () => {
+        n++;
+        return { TrialGlobal: n, block: Math.ceil(n / perBlock), trial: (n - 1) % perBlock + 1,
+                 setSize, isChange, TrialStatus: n % 2 ? 'valid' : 'timeout' };
+    })));
+}
 
 test('finishTask：任务 1 → 30 秒休息页；任务 2 → 结束语页', () => {
     resetStore();
@@ -371,12 +386,12 @@ test('finishTask：任务 1 → 30 秒休息页；任务 2 → 结束语页', ()
     try {
         global.location = { search: '?merged=1&task=traditional&pos=1&sid=' + s.sessionId, href: '' };
         M.saveWorkbook(global.XLSX.read(makeWorkbook('traditional', 1), { type: 'base64' }), 'traditional.xlsx');
-        const u1 = M.finishTask([{ trial: 1 }]);
+        const u1 = M.finishTask(planRows());
         assert.match(u1, /^between-rest\.html\?sid=/);
 
         global.location = { search: '?merged=1&task=compare&pos=2&sid=' + s.sessionId, href: '' };
         M.saveWorkbook(global.XLSX.read(makeWorkbook('compare', 1), { type: 'base64' }), 'compare.xlsx');
-        const u2 = M.finishTask([{ trial: 2 }]);
+        const u2 = M.finishTask(planRows());
         assert.match(u2, /^index\.html\?phase=done&sid=/);
         const back = M.readSession();
         assert.equal(back.tasks.traditional.done, true);
@@ -542,46 +557,79 @@ test('调试组 run()：不上传云端，文件名带 DEBUG_ 前缀', async () 
 });
 
 // ============================================================
-// 9. 两半程序相对源版本的差异范围（证明实验设计未被改动）
+// 9. 完成门槛、颜色配额与本地文件
 // ============================================================
-test('子程序与源版本只差「合并钩子 + 组别文案/文档 + 版本标记」', () => {
-    const pairs = [
-        ['traditional', 'cdt_traditional'],
-        ['compare', 'cdt_compare']
-    ];
-    // 允许改动的文件都只是「接入外壳」或「组别含义说明」，不含任何实验设计参数。
-    const allowed = new Set([
-        'index.html', 'exp1_fcdt_traditional.html', 'exp1_fcdt_compare.html',
-        'exp1_fcdt_traditional.js', 'exp1_fcdt_compare.js',
-        'style.css', 'tests/regression.cjs', 'tests/data-quality.test.cjs', 'README.md'
-    ]);
-    for (const [sub, src] of pairs) {
-        const a = path.join(ROOT, sub), b = path.join(SOURCE_ROOT, src);
-        const filesA = listFiles(a), filesB = listFiles(b);
-        assert.deepEqual([...filesA].sort(), [...filesB].sort(), sub + ' 文件清单应与源版本一致');
-        for (const f of filesA) {
-            const same = fs.readFileSync(path.join(a, f)).equals(fs.readFileSync(path.join(b, f)));
-            if (same) continue;
-            assert.ok(allowed.has(f), sub + '/' + f + ' 不应被改动');
-        }
-        // 实验核心参数与原版逐字节一致（未被钩子触碰的区域）
-        const js = fs.readFileSync(path.join(a,
-            sub === 'compare' ? 'exp1_fcdt_compare.js' : 'exp1_fcdt_traditional.js'), 'utf8');
-        assert.match(js, /nPractice:\s*8/);
-        assert.match(js, /setSizes:\s*\[4,\s*6\]/);
+test('合并流程拒绝重复、缺失、中断试次及错误条件；真实超时仍是完成的试次', () => {
+    for (const debug of [false, true]) {
+        const rows = planRows(debug);
+        assert.equal(M.completeTrialPlan(rows, debug), true);
+        assert.equal(M.completeTrialPlan(rows.slice(1), debug), false);
+        assert.equal(M.completeTrialPlan([...rows.slice(1), rows[1]], debug), false);
+        assert.equal(M.completeTrialPlan([{ ...rows[0], TrialStatus: 'interrupted' }, ...rows.slice(1)], debug), false);
+        assert.equal(M.completeTrialPlan([{ ...rows[0], setSize: 6 }, ...rows.slice(1)], debug), false);
     }
 });
 
-function listFiles(dir) {
-    const out = [];
-    const walk = d => {
-        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-            if (e.name === '.git' || e.name === '__pycache__') continue;
-            const p = path.join(d, e.name);
-            if (e.isDirectory()) walk(p);
-            else out.push(path.relative(dir, p).replace(/\\/g, '/'));
+test('中断的工作簿可备份，不能进入正片、结束页或上传', () => {
+    resetStore();
+    const s = M.createSession({ group: 2, responseMapping: 'change-right' });
+    M.writeSession(s);
+    const saved = { location: global.location, document: global.document, setTimeout: global.setTimeout };
+    global.location = { search: '?merged=1&task=compare&pos=1&sid=' + s.sessionId };
+    delete global.document;
+    global.setTimeout = () => assert.fail('未完成会话不应跳转');
+    try {
+        M.saveWorkbook(global.XLSX.read(makeWorkbook('compare', 1), { type: 'base64' }), 'partial.xlsx');
+        assert.equal(M.finishTask([planRows()[0]], false), null);
+        const state = M.readSession().tasks.compare;
+        assert.equal(state.done, false);
+        assert.equal(state.status, 'partial');
+        assert.ok(state.workbookB64);
+    } finally {
+        global.location = saved.location;
+        global.document = saved.document;
+        global.setTimeout = saved.setTimeout;
+    }
+});
+
+test('两种试次数的变化后九色配额精确、可复现，不改变条件或左右顺序', () => {
+    for (const debug of [false, true]) {
+        const seedChanges = planRows(debug).map(row => ({ ...row, change: row.isChange, plannedChangeSide: row.trial % 2 ? 'left' : 'right' }));
+        const patterns = new Set();
+        for (let seed = 1; seed <= 100; seed++) {
+            const original = structuredClone(seedChanges);
+            const plans = M.assignProbeColors(structuredClone(original), seed);
+            const colors = plans.filter((t) => t.change).map(t => t.plannedProbeColor);
+            patterns.add(colors.join(','));
+            assert.deepEqual(plans.map(({plannedProbeColor, ...t}) => t), original);
+            assert.deepEqual(M.assignProbeColors(structuredClone(original), seed), plans);
+            const counts = Array.from({ length: 9 }, (_, c) => colors.filter(x => c === x).length).sort((a,b) => a - b);
+            assert.deepEqual(counts, debug ? [1,1,1,1,1,1,2,2,2] : [3,3,3,3,3,3,4,4,4]);
+            for (const t of plans) {
+                const memory = M.memoryColors([8,0,3,1,6,2,7,4,5], t.setSize, t);
+                assert.equal(memory.length, t.setSize);
+                assert.equal(new Set(memory).size, memory.length);
+                const probe = [...memory];
+                if (t.change) {
+                    assert.ok(!memory.includes(t.plannedProbeColor));
+                    probe[0] = t.plannedProbeColor;
+                }
+                assert.equal(probe.filter((v, i) => v !== memory[i]).length, t.change);
+            }
         }
-    };
-    walk(dir);
-    return out;
-}
+        assert.ok(patterns.size > 95);
+    }
+});
+
+test('两任务的本地文件和关键刺激参数均可通过当前仓库验收', () => {
+    for (const type of ['traditional', 'compare']) {
+        const html = fs.readFileSync(path.join(ROOT, type, 'index.html'), 'utf8');
+        assert.match(html, /id="final-task-acc"/);
+        assert.match(html, /id="merged-instructions-start"/);
+        const js = fs.readFileSync(path.join(ROOT, type, 'exp1_fcdt_' + type + '.js'), 'utf8');
+        for (const pattern of [/nPractice:\s*8/, /setSizes:\s*\[4,\s*6\]/, /numTrials:\s*20/, /numBlocks:\s*3/, /nEachCondition:\s*30/]) {
+            assert.match(js, pattern);
+        }
+        assert.match(js, /window\.CDTMerged\.memoryColors\(colorIndexArr, condition\.setSize, condition\)/);
+    }
+});
