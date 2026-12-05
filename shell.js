@@ -53,6 +53,10 @@
     function start(debug) {
         const status = byId('shell-status');
         if (status) status.textContent = '';
+        if (M.wantsJatos() && !M.jatosBridge()) {
+            if (status) status.textContent = '未连接 JATOS，请从 JATOS 运行链接进入。';
+            return;
+        }
         const v = formValues();
         const group = v.group || (Math.random() < 0.5 ? '1' : '2');
         const mapping = v.mapping || (Math.random() < 0.5 ? 'change-left' : 'change-right');
@@ -67,6 +71,7 @@
         }
         refreshHint();
         const previous = M.readSession();
+        if (M.jatosBridge() && previous && !previous.debugMode) return;
         if (previous && !previous.order.every(task => previous.tasks[task].done) &&
             !global.confirm('本浏览器还有未完成的会话。新开会话会覆盖暂存；请先让主试备份，再确认是否继续。')) return;
         const session = M.createSession({
@@ -78,7 +83,7 @@
         });
         try {
             M.writeSession(session);
-            global.location.href = M.buildTaskUrl(session.order[0], 1, session.sessionId);
+            M.navigate(M.buildTaskUrl(session.order[0], 1, session.sessionId));
         } catch (error) {
             if (status) status.textContent = '无法写入本地会话，请联系主试。';
         }
@@ -86,7 +91,14 @@
 
     function init() {
         if (!M) return;
-        const params = new URLSearchParams(global.location.search || '');
+        if (M.wantsJatos() && !M.jatosBridge()) {
+            show('setup-phase');
+            byId('shell-status').textContent = '未连接 JATOS，请从 JATOS 运行链接进入。';
+            byId('start-btn').disabled = true;
+            byId('debug-start-btn').disabled = true;
+            return;
+        }
+        const params = new URLSearchParams(M.routeUrl()?.search || '');
         if (params.get('phase') === 'done') {
             // 结束语界面只在第二个任务完成后显示；同时执行合并导出。
             const session = M.readSession();
@@ -111,6 +123,20 @@
         byId('setup-form').addEventListener('submit', e => { e.preventDefault(); });
         byId('start-btn').addEventListener('click', () => start(false));
         byId('debug-start-btn').addEventListener('click', () => start(true));
+        const previous = M.jatosBridge() && M.readSession();
+        if (previous && !previous.debugMode) {
+            byId('start-btn').disabled = true;
+            byId('debug-start-btn').disabled = true;
+            byId('shell-status').textContent = '本次 JATOS 会话已有暂存记录，请通过下方按钮恢复；不会另开被试记录。';
+            const recover = byId('recover-btn');
+            recover.classList.remove('hidden');
+            recover.addEventListener('click', () => {
+                const pos = previous.order.findIndex(task => !previous.tasks[task].done);
+                if (pos < 0) M.navigate(M.buildDoneUrl(previous.sessionId));
+                else if (pos === 1 && !previous.interTaskRestCompleted) M.navigate(M.buildRestUrl(previous.sessionId));
+                else M.navigate(M.buildTaskUrl(previous.order[pos], pos + 1, previous.sessionId));
+            });
+        }
         refreshHint();
     }
 

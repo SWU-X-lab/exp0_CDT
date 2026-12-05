@@ -9,13 +9,13 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>exp0_CDT · traditional 版 + compare 版</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="legacy-dependencies.js?v=20261204-exp0cdt-jatos1"></script>
     <script src="vendor/xlsx.full.min.js"></script>
-    <script src="merged-session.js?v=20261204-exp0cdt2"></script>
-    <script src="merged-export.js?v=20261204-exp0cdt2"></script>
-    <script src="shell.js?v=20261204-exp0cdt2"></script>
+    <script src="merged-session.js?v=20261204-exp0cdt-jatos1"></script>
+    <script src="merged-export.js?v=20261204-exp0cdt-jatos1"></script>
+    <script src="shell.js?v=20261204-exp0cdt-jatos1"></script>
 </head>
 
 <body>
@@ -57,6 +57,7 @@
                     <button type="button" id="debug-start-btn" class="btn">开始调试</button>
                 </details>
                 <p id="shell-status" role="status"></p>
+                <button type="button" id="recover-btn" class="btn hidden">回到本次任务</button>
                 <button type="button" id="start-btn" class="btn primary">开始实验</button>
             </form>
 
@@ -71,6 +72,7 @@
             <p class="end-line">感谢您的参与！</p>
             <p id="done-local-status" class="end-status" role="status">本地 Excel：正在合并，请稍候。</p>
             <p id="done-cloud-status" class="end-status" role="status">云端保存：正在处理。</p>
+            <button id="jatos-retry-btn" type="button" class="btn hidden" hidden>重试 JATOS 保存／确认</button>
             <p class="start-hint">两个任务的数据已合并为一个 Excel（含两个任务各自的完整数据表与合并长表），请检查是否自动下载；如未自动下载，请点击下方链接。</p>
             <div id="done-manual-download" class="hidden" style="margin-top: 1em;">
                 <a id="done-manual-download-link" href="#" download>下载合并结果</a>
