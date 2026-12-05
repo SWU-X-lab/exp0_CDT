@@ -633,3 +633,17 @@ test('两任务的本地文件和关键刺激参数均可通过当前仓库验�
         assert.match(js, /window\.CDTMerged\.memoryColors\(colorIndexArr, condition\.setSize, condition\)/);
     }
 });
+
+test('普通和旧任务入口都将原四面板 SVG 与可选择的指导语保留在全屏内容里', () => {
+    for (const task of ['traditional', 'compare']) {
+        for (const file of ['index.html', 'exp1_fcdt_' + task + '.html']) {
+            const html = fs.readFileSync(path.join(ROOT, task, file), 'utf8');
+            const content = html.slice(html.indexOf('id="instruction-content"'), html.indexOf('id="experiment-phase"'));
+            assert.match(content, /<svg viewBox="0 0 620 195"/);
+            for (const caption of ['500ms', '4/6个', '250ms', '1000ms', task === 'compare' ? '移动光标点击' : '键盘判断']) {
+                assert.ok(content.includes('>' + caption + '</text>'), task + '/' + file + ' missing ' + caption);
+            }
+            assert.match(content, /instruct-body/);
+        }
+    }
+});

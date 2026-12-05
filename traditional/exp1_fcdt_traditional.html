@@ -11,7 +11,7 @@
     <title>全探测变化觉察任务 (Full-Probe Change Detection)</title>
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="../instruction-display.css?v=20261205-cdt">
+    <link rel="stylesheet" href="../instruction-display.css?v=20261205-cdt-diagram">
     <script>window.CLT_STORAGE_BACKEND = 'supabase';</script>
     <script src="../legacy-dependencies.js?v=20261204-exp0cdt-jatos1"></script>
     <script src="vendor/xlsx.full.min.js"></script>
@@ -66,6 +66,48 @@
                     <button type="button" id="btn-resume" class="btn">继续上次进度</button>
                     <button type="button" id="btn-restart" class="btn">从头重新开始</button>
                 </div>
+            </div>
+            <!-- 示意图：4 面板试次序列（注视点 500ms → 记忆阵列 250ms → 保留间隔 1000ms → 全阵列探测，键盘作答） -->
+            <div class="instruct-diagram">
+                <svg viewBox="0 0 620 195" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Panel 1: 注视点 (500ms) -->
+                    <g transform="translate(0,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">500ms</text>
+                    </g>
+                    <!-- Panel 2: 记忆阵列（4/6个色块，无标签，固定250ms） -->
+                    <g transform="translate(156,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <rect x="28" y="18" width="20" height="20" fill="#000000"/>   <!-- 黑 -->
+                        <rect x="98" y="18" width="20" height="20" fill="#ff0000"/>   <!-- 红 -->
+                        <rect x="50" y="62" width="20" height="20" fill="#00ff00"/>   <!-- 绿 -->
+                        <rect x="82" y="65" width="20" height="20" fill="#ffffff"/>   <!-- 白 -->
+                        <rect x="22" y="100" width="20" height="20" fill="#0000ff"/>   <!-- 蓝 -->
+                        <rect x="95" y="95" width="20" height="20" fill="#ffff00"/>   <!-- 黄 -->
+                        <text x="75" y="143" text-anchor="middle" font-family="Arial" font-size="12" fill="#000">4/6个</text>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="13" fill="#000">250ms</text>
+                    </g>
+                    <!-- Panel 3: 保留间隔 (1000ms，恒定；注视点持续显示，与文献一致) -->
+                    <g transform="translate(312,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">1000ms</text>
+                    </g>
+                    <!-- Panel 4: 全探测阵列（所有色块重新出现，用键盘判断一致 / 变化） -->
+                    <g transform="translate(468,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <rect x="28" y="18" width="20" height="20" fill="#000000"/>   <!-- 黑 -->
+                        <rect x="98" y="18" width="20" height="20" fill="#ff0000"/>   <!-- 红 -->
+                        <rect x="50" y="62" width="20" height="20" fill="#00ff00"/>   <!-- 绿 -->
+                        <rect x="82" y="65" width="20" height="20" fill="#ffffff"/>   <!-- 白 -->
+                        <rect x="22" y="100" width="20" height="20" fill="#0000ff"/>   <!-- 蓝 -->
+                        <rect x="95" y="95" width="20" height="20" fill="#ffff00"/>   <!-- 黄 -->
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="15" fill="#000">键盘判断</text>
+                    </g>
+                </svg>
             </div>
             <!-- 键盘版指导语（仅在指导语中写物理按键，不暴露数据列标签 no-change / change） -->
             <div class="instruct-text">
@@ -132,7 +174,7 @@
         </div>
     </div>
 
-    <script src="../instruction-display.js?v=20261205-cdt"></script>
+    <script src="../instruction-display.js?v=20261205-cdt-diagram"></script>
     <script src="exp1_fcdt_traditional.js?v=20261205-cdt"></script>
 </body>
 

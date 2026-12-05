@@ -11,7 +11,7 @@
     <title>全探测变化觉察任务 · compare 版 (Full-Probe Change Detection)</title>
 
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="../instruction-display.css?v=20261205-cdt">
+    <link rel="stylesheet" href="../instruction-display.css?v=20261205-cdt-diagram">
     <script>window.CLT_STORAGE_BACKEND = 'supabase';</script>
     <script src="../legacy-dependencies.js?v=20261204-exp0cdt-jatos1"></script>
     <script src="vendor/xlsx.full.min.js"></script>
@@ -73,6 +73,49 @@
                     <button type="button" id="btn-resume" class="btn">继续上次进度</button>
                     <button type="button" id="btn-restart" class="btn">从头重新开始</button>
                 </div>
+            </div>
+            <!-- 示意图：4 面板试次序列（注视点 500ms → 记忆阵列 250ms → 保留间隔 1000ms → 全阵列探测，移动自绘光标点击色块作答） -->
+            <div class="instruct-diagram">
+                <svg viewBox="0 0 620 195" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Panel 1: 注视点 (500ms) -->
+                    <g transform="translate(0,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">500ms</text>
+                    </g>
+                    <!-- Panel 2: 记忆阵列（固定 8 点候选位置中的一个 6 点示例；实际每试次选择 3/4/6 点） -->
+                    <g transform="translate(156,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <!-- 位置按实际程序的 22.5° + i×45° 固定圆周生成，半径约为短边的 0.267 -->
+                        <rect x="105" y="83" width="14" height="14" fill="#000000"/>
+                        <rect x="83" y="105" width="14" height="14" fill="#ff0000"/>
+                        <rect x="53" y="105" width="14" height="14" fill="#00ff00"/>
+                        <rect x="31" y="83" width="14" height="14" fill="#ffffff"/>
+                        <rect x="31" y="53" width="14" height="14" fill="#0000ff"/>
+                        <rect x="83" y="31" width="14" height="14" fill="#ffff00"/>
+                        <text x="75" y="143" text-anchor="middle" font-family="Arial" font-size="12" fill="#000">4/6个</text>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="13" fill="#000">250ms</text>
+                    </g>
+                    <!-- Panel 3: 保留间隔 (1000ms，恒定；注视点持续显示，与文献一致) -->
+                    <g transform="translate(312,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="18" fill="#000">1000ms</text>
+                    </g>
+                    <!-- Panel 4: 全探测阵列，示例位置与记忆阵列相同；实际为 4/6 个固定候选位置 -->
+                    <g transform="translate(468,0)">
+                        <rect x="0" y="0" width="150" height="150" fill="#999999" rx="2"/>
+                        <circle cx="75" cy="75" r="3" fill="#000000"/>
+                        <rect x="105" y="83" width="14" height="14" fill="#000000"/>
+                        <rect x="83" y="105" width="14" height="14" fill="#ff0000"/>
+                        <rect x="53" y="105" width="14" height="14" fill="#00ff00"/>
+                        <rect x="31" y="83" width="14" height="14" fill="#ffffff"/>
+                        <rect x="31" y="53" width="14" height="14" fill="#0000ff"/>
+                        <rect x="83" y="31" width="14" height="14" fill="#ffff00"/>
+                        <text x="75" y="178" text-anchor="middle" font-family="Arial" font-size="13" fill="#000">移动光标点击</text>
+                    </g>
+                </svg>
             </div>
             <!-- circle 版指导语：作答方式改为「移动自绘光标，点左/右半边任一色块」，
                  与旧版「左键=一致 / 右键=变化」完全不同，不可沿用旧文案 -->
@@ -155,7 +198,7 @@
     </div>
 
     <!-- 版本号用于强制刷新浏览器缓存，每次修改 compare 脚本后请同步递增 -->
-    <script src="../instruction-display.js?v=20261205-cdt"></script>
+    <script src="../instruction-display.js?v=20261205-cdt-diagram"></script>
     <script src="exp1_fcdt_compare.js?v=20261205-cdt"></script>
 </body>
 

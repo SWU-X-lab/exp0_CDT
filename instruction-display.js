@@ -38,7 +38,7 @@
             const ready = isFullscreen();
             gate.hidden = ready;
             content.hidden = !ready;
-            if (ready && local.activeElement === button) start?.focus?.();
+            if (ready && local.activeElement === button) start?.focus?.({ preventScroll: true });
         }
 
         button.addEventListener('click', async event => {
@@ -48,7 +48,7 @@
             try {
                 if (!(await enter())) throw new Error('Full screen did not activate');
                 sync();
-                start?.focus?.();
+                start?.focus?.({ preventScroll: true });
             } catch (_) {
                 status.textContent = '浏览器未进入全屏。请允许全屏后重试，或使用支持全屏的 Chrome / Edge。';
             } finally {
