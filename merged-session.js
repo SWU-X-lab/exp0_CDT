@@ -269,6 +269,15 @@
             s.sessionId === query().get('sid') && s.order[pos - 1] === task;
     }
 
+    function isFirstTask() { return isMerged() && Number(query().get('pos')) === 1; }
+
+    function taskFeedback(trials) {
+        const rows = trials.filter(row => row.TrialStatus !== 'interrupted');
+        const percent = data => data.length ? Math.round(data.reduce((sum, row) => sum + row.accuracy, 0) / data.length * 100) : null;
+        const lastBlock = Math.max(...rows.map(row => row.block));
+        return { blockAccuracy: percent(rows.filter(row => row.block === lastBlock)), taskAccuracy: percent(rows) };
+    }
+
     // ---- 子任务结束时：暂存 workbook 与试次行 ----
     // 由两个子程序 saveWorkbookFile() 的合并钩子调用；不触发下载。
     let currentWorkbook = null;
@@ -326,6 +335,7 @@
         state.status = state.done ? 'complete' : 'partial';
         state.trialCount = Array.isArray(trials) ? trials.length : 0;
         state.finishedAt = state.done ? new Date().toISOString() : '';
+        state.feedback = state.done ? taskFeedback(trials) : null;
         try {
             writeSession(s);
         } catch (error) {
@@ -339,6 +349,7 @@
 
         const isLast = !s.order[pos];
         const nextUrl = isLast ? buildDoneUrl(s.sessionId) : buildRestUrl(s.sessionId);
+        if (!isLast) { navigate(nextUrl); return nextUrl; }
         showTransition(s, task, pos, isLast);
         setTimeout(function () { navigate(nextUrl); }, 900);
         return nextUrl;
@@ -526,6 +537,7 @@
         buildDoneUrl: buildDoneUrl,
         currentTask: currentTask,
         isMerged: isMerged,
+        isFirstTask: isFirstTask,
         saveWorkbook: saveWorkbook,
         finishTask: finishTask,
         jatosBridge: jatosBridge,

@@ -14,6 +14,7 @@
     'use strict';
 
     const M = global.CDTMerged;
+    let recoverSession = null;
 
     function byId(id) { return global.document.getElementById(id); }
 
@@ -54,9 +55,7 @@
         return previewIds.get(key);
     }
 
-    async function navigateToTask(url) {
-        // JATOS 在同一个父页面切换阶段，因此可以在进入指导语前直接全屏。
-        if (M.jatosBridge()) await global.CDTInstructionDisplay.enter();
+    function navigateToTask(url) {
         M.navigate(url);
     }
 
@@ -140,20 +139,25 @@
         });
         byId('setup-form').addEventListener('submit', event => {
             event.preventDefault();
-            if (!byId('start-btn').disabled) start();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.code !== 'Space' || event.repeat || !event.isTrusted || byId('setup-phase').classList.contains('hidden')) return;
+            event.preventDefault();
+            if (recoverSession) recoverSession();
+            else if (!byId('start-btn').disabled) start();
         });
         const previous = M.jatosBridge() && M.readSession();
         if (previous && !previous.debugMode) {
             byId('start-btn').disabled = true;
-            byId('shell-status').textContent = '本次 JATOS 会话已有暂存记录，请通过下方按钮恢复；不会另开被试记录。';
+            byId('shell-status').textContent = '本次 JATOS 会话已有暂存记录，请按 SPACE 恢复；不会另开被试记录。';
             const recover = byId('recover-btn');
             recover.classList.remove('hidden');
-            recover.addEventListener('click', () => {
+            recoverSession = () => {
                 const pos = previous.order.findIndex(task => !previous.tasks[task].done);
                 if (pos < 0) M.navigate(M.buildDoneUrl(previous.sessionId));
                 else if (pos === 1 && !previous.interTaskRestCompleted) M.navigate(M.buildRestUrl(previous.sessionId));
                 else void navigateToTask(M.buildTaskUrl(previous.order[pos], pos + 1, previous.sessionId));
-            });
+            };
         }
         refreshHint();
     }

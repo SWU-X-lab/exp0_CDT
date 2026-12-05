@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <script src="entry-display.js?v=20261205-after-instructions"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- 禁止缓存：避免浏览器使用旧版休息页 -->
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
@@ -10,9 +11,9 @@
     <meta http-equiv="Expires" content="0">
     <title>exp0_CDT · 任务间休息</title>
     <link rel="stylesheet" href="style.css">
-    <script src="merged-session.js?v=20261204-exp0cdt-jatos1"></script>
-    <script src="instruction-display.js?v=20261205-cdt-diagram"></script>
-    <script src="merged-rest.js?v=20261205-cdt"></script>
+    <script src="merged-session.js?v=20261205-combined-rest"></script>
+    <script src="instruction-display.js?v=20261205-space-hit"></script>
+    <script src="merged-rest.js?v=20261205-after-instructions"></script>
     <script src="legacy-dependencies.js?v=20261204-exp0cdt-jatos1" data-font-only></script>
 </head>
 
@@ -21,14 +22,15 @@
          字体、字号、颜色由 style.css 的 #break-phase.match-break 规则统一决定。 -->
     <div id="break-phase" class="screen match-break">
         <div class="rest-stack">
-            <p class="rest-acc" id="rest-acc">第一个任务已完成，请您短暂休息后继续认真完成第二个任务。</p>
+            <p class="rest-acc" id="rest-acc"></p>
+            <p class="rest-acc" id="rest-task-acc"></p>
             <p class="rest-nudge" id="rest-nudge">请休息 30 秒</p>
             <div class="rest-slot">
                 <!-- 强制休息期间显示秒数，此时按 SPACE 无效 -->
                 <p class="rest-countdown" id="rest-countdown">30</p>
                 <!-- 倒计时结束后的等待画面：按 SPACE 进入第二个任务 -->
                 <div id="rest-wait" class="hidden">
-                    <p class="rest-hint" id="rest-hint">您可以继续休息，或按【SPACE】开始第二个任务</p>
+                    <p class="rest-hint" id="rest-hint">按 SPACE 键结束休息，进入下一任务</p>
                 </div>
             </div>
         </div>

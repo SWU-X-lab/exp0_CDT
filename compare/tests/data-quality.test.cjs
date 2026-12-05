@@ -130,8 +130,6 @@ function browser(entry = entries[0], group = '0', code = '', resume = null, opti
         assert.fail('未达到预期流程状态：' + expression + '，当前：' + evaluate('experimentPhase'));
     }
     const space = async () => {
-        if (evaluate("experimentPhase === 'instructions'") && !document.fullscreenElement)
-            await ids.get('instruction-fullscreen-button').emit('click', { isTrusted: true });
         await window.emit('keydown', { code: 'Space', key: ' ', isTrusted: true });
         for (let i = 0; i < 6; i++) await Promise.resolve();
     };
@@ -487,10 +485,14 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         assert.ok(targetHit && targetMiss);
         assert.equal(book['Trial Data'][targetHit - 1].ClickedChangeTarget, 1);
         assert.equal(book['Trial Data'][targetMiss - 1].ClickedChangeTarget, 0);
+        assert.equal(book['Trial Data'][targetHit - 1].MouseHitChangeTarget, 1);
+        assert.equal(book['Trial Data'][targetMiss - 1].MouseHitChangeTarget, 0);
+        assert.equal(book['Trial Data'][timed - 1].MouseHitChangeTarget, 0);
         assert.equal(book['Trial Data'][targetMiss - 1].Accuracy, 1); // 非目标但指定侧正确
         assert.equal(book['Trial Data'][wrong - 1].ClickedChangeTarget, undefined);
         assert.equal(book['Trial Data'][timed - 1].ClickedChangeTarget, undefined);
         assert.ok(trials.every(r => !Object.hasOwn(r, 'clickedChangeTarget'))); // 旧独立云表不新增列
+        assert.ok(trials.every(r => !Object.hasOwn(r, 'mouseHitChangeTarget')));
         const keys = ['ResponseMapping', 'PlannedChangeSide', 'ChangeSide', 'CorrectClickSide', 'ClickSide', 'Congruency'];
         for (const sheet of ['Trial Data','Grouped Trials']) {
             assert.equal(book[sheet].length,60);
@@ -526,4 +528,16 @@ test('相容 change 试次的点击目标取值区分依据、非目标、超时
                 {...row, TrialStatus: 'timeout'}, {...row, TrialStatus: 'interrupted'}]
             .map(candidate => clickedChangeTarget(candidate)); })())`));
     assert.deepEqual(got, [1, 0, null, null, null, null, null]);
+});
+
+
+test('通用鼠标目标命中列不受相容性限制，超时记0、不变或中断为空', () => {
+    const { evaluate } = browser();
+    const got = JSON.parse(evaluate(`JSON.stringify((() => {
+        const row = { isChange: 1, congruency: 'congruent', changeItem: 0, clickedItemIndex: 0, TrialStatus: 'valid' };
+        return [row, {...row, clickedItemIndex: 1}, {...row, congruency: 'incongruent'},
+            {...row, congruency: 'incongruent', clickedItemIndex: 1}, {...row, TrialStatus: 'timeout', clickedItemIndex: null},
+            {...row, isChange: 0}, {...row, TrialStatus: 'interrupted'}, {...row, clickedItemIndex: null}]
+            .map(candidate => mouseHitChangeTarget(candidate)); })())`));
+    assert.deepEqual(got, [1, 0, 1, 0, 0, null, null, null]);
 });

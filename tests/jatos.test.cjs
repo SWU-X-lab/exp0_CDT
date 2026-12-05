@@ -34,7 +34,8 @@ function workbook(s, task, count = 60) {
             ChangeColorRGB: change ? '[0,255,0]' : null, SubName: 'SYNTHETIC_TEST_NAME',
             ...(task !== 'compare' ? {} : {
                 ChangeItemX: change ? 0 : null, ChangeItemY: change ? 71 : null,
-                ClickedChangeTarget: change && n % 11 ? j % 2 : null
+                ClickedChangeTarget: change && n % 11 ? j % 2 : null,
+                MouseHitChangeTarget: change ? (n % 11 ? j % 2 : 0) : null
             })
         });
     }
@@ -78,6 +79,10 @@ test('merged formal payload contains 120 rows, both design orders and set-size K
         assert.equal(result.session.responseMapping, 'change-left');
         assert.deepEqual(result.session.taskOrder, group === 1 ? ['traditional', 'compare'] : ['compare', 'traditional']);
         assert.deepEqual(result.tasks.map(t => t.task), result.session.taskOrder);
+        const compareTable = XLSX.utils.sheet_to_json(E.allTrialsSheet(s, wbs), { defval: null }).filter(row => row.Task === 'compare');
+        assert.equal(compareTable[15].MouseHitChangeTarget, 0);
+        assert.equal(compareTable[16].MouseHitChangeTarget, 1);
+        assert.equal(compareTable[22].MouseHitChangeTarget, 0);
         assert.equal(result.tasks.reduce((sum, t) => sum + t.trialCount, 0), 120);
         for (const task of result.tasks) {
             assert.equal(task.trials[0].RT, null);
@@ -91,6 +96,9 @@ test('merged formal payload contains 120 rows, both design orders and set-size K
                 assert.equal(task.trials[15].ClickedChangeTarget, 0);
                 assert.equal(task.trials[16].ClickedChangeTarget, 1);
                 assert.equal(task.trials[22].ClickedChangeTarget, null);
+                assert.equal(task.trials[15].MouseHitChangeTarget, 0);
+                assert.equal(task.trials[16].MouseHitChangeTarget, 1);
+                assert.equal(task.trials[22].MouseHitChangeTarget, 0);
             }
         }
         assert.doesNotMatch(JSON.stringify(result), /SubName|SYNTHETIC_TEST_NAME|workerId/);

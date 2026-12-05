@@ -373,7 +373,7 @@ async function requestTaskDisplay() {
         return false;
     }
     try {
-        // 指导语已进入全屏；在这次新的真实手势中仅申请 Pointer Lock。
+        // 仅在被试确认指导语并开始任务后请求 Pointer Lock。
         const lock = canvas.requestPointerLock();
         if (lock && typeof lock.then === 'function') await lock;
         if (document.pointerLockElement !== canvas) {
@@ -404,26 +404,25 @@ async function requestTaskDisplay() {
 }
 
 function setupInstructionStart(merged) {
-    window.CDTInstructionDisplay.bind();
     if (!merged) return;
     const button = document.getElementById('merged-instructions-start');
     const hint = document.getElementById('legacy-start-hint');
     if (hint) hint.classList.add('hidden');
     button.classList.remove('hidden');
-    button.addEventListener('click', event => { if (event.isTrusted) void startFromInstructions(); });
 }
 
 async function startFromInstructions() {
-    if (experimentPhase !== 'instructions' || !window.CDTInstructionDisplay.isFullscreen()) return;
-    const button = document.getElementById('merged-instructions-start');
-    button.disabled = true;
+    if (experimentPhase !== 'instructions') return;
     experimentPhase = 'permission_pending';
     switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
-    if (!(await requestTaskDisplay()) || !window.CDTInstructionDisplay.isFullscreen()) {
+    // Pointer Lock must be requested before fullscreen consumes transient activation.
+    const lockRequest = requestTaskDisplay();
+    const fullscreenRequest = window.CDTInstructionDisplay.enter();
+    const [locked, fullscreen] = await Promise.all([lockRequest, fullscreenRequest]);
+    if (!locked || !fullscreen || !window.CDTInstructionDisplay.isFullscreen()) {
         if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
         switchScreen('instructions');
         experimentPhase = 'instructions';
-        button.disabled = false;
         return;
     }
     if (p.debugMode || resumeStartBlock > 1) startFormal();
@@ -441,9 +440,12 @@ function switchScreen(screenName) {
 window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
+    if (experimentPhase === 'setup' && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        if (e.isTrusted) document.getElementById('start-btn').click();
+        return;
+    }
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
-        if (window.CDTMerged && window.CDTMerged.isMerged()) return; // 保留按钮原生键盘激活。
-        if (!window.CDTInstructionDisplay.isFullscreen()) return; // 允许 Space 激活全屏按钮。
         e.preventDefault();
         if (e.isTrusted) void startFromInstructions();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
@@ -702,7 +704,7 @@ function responseDesignFields(condition) {
         changeSide: null,
         correctClickSide: correctClickSide(condition.change),
         congruency: null,
-        changeItemX: null, changeItemY: null, clickedChangeTarget: null
+        changeItemX: null, changeItemY: null, clickedChangeTarget: null, mouseHitChangeTarget: null
     };
 }
 
@@ -760,6 +762,7 @@ async function runPracticeTrial() {
 }
 
 async function showMemoryArrayPractice(condition) {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -794,6 +797,7 @@ async function showMemoryArrayPractice(condition) {
 }
 
 function showProbePractice() {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 冻结本试次探测屏内容，供 mousemove 整屏重绘时复用
     const colorIdx = activeColors.slice();
     if (practiceTrialData.changeItem !== null) {
@@ -1071,6 +1075,7 @@ async function runTrial() {
 }
 
 async function showMemoryArray(condition) {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -1110,6 +1115,7 @@ async function showMemoryArray(condition) {
 }
 
 function showProbe() {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 冻结本试次探测屏内容，供 mousemove 整屏重绘时复用
     const colorIdx = activeColors.slice();
     if (trialData.changeItem !== null) {
@@ -1133,6 +1139,13 @@ function clickedChangeTarget(row) {
     if (row.isChange !== 1 || row.congruency !== 'congruent' ||
         row.TrialStatus !== 'valid' || !Number.isInteger(row.clickedItemIndex) ||
         row.clickedItemIndex < 0 || !Number.isInteger(row.changeItem)) return null;
+    return Number(row.clickedItemIndex === row.changeItem);
+}
+
+function mouseHitChangeTarget(row) {
+    if (row.isChange !== 1 || row.TrialStatus === 'interrupted' || !Number.isInteger(row.changeItem)) return null;
+    if (row.TrialStatus === 'timeout') return 0;
+    if (row.TrialStatus !== 'valid' || !Number.isInteger(row.clickedItemIndex) || row.clickedItemIndex < 0) return null;
     return Number(row.clickedItemIndex === row.changeItem);
 }
 
@@ -1171,6 +1184,7 @@ function recordResponse(responseType) {
     // 超时试次同样留空（不写 0），与项目「缺失留空」约定一致。
     trialData.clickedItemIndex = timedOut ? null : clickedItemIndex;
     trialData.clickedChangeTarget = clickedChangeTarget(trialData);
+    trialData.mouseHitChangeTarget = mouseHitChangeTarget(trialData);
     trialData.clickSide = timedOut ? '' : clickSide;
     trialData.cursorStartX = cursorStartX;
     trialData.cursorStartY = cursorStartY;
@@ -1235,6 +1249,8 @@ function endBlock() {
 
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
+    } else if (window.CDTMerged?.isFirstTask()) {
+        void finishExperiment();
     } else {
         // 问卷阶段已删除：最后一个 block 结束后直接进入 finishExperiment
         showFinalAccuracyScreen(blockAcc);
@@ -1366,7 +1382,7 @@ async function finishExperiment(completedNormally = true) {
     if (shouldUpload) {
         try {
             // 独立旧入口的外部表保持原字段；新增字段随本地工作簿和合并版 JATOS 导出。
-            const legacyRows = stimData.map(({ changeItemX, changeItemY, clickedChangeTarget, ...row }) => row);
+            const legacyRows = stimData.map(({ changeItemX, changeItemY, clickedChangeTarget, mouseHitChangeTarget, ...row }) => row);
             const result = await storage.saveFinalResult({ trials: legacyRows });
             storageSucceeded = Boolean(result && result.saved === true);
             cloudStatus = result && result.message ? result.message
@@ -1642,7 +1658,8 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'Congruency',         text: true, get: (d) => d.congruency },
     { header: 'ChangeItemX',                   get: (d) => exportNum(d.changeItemX) },
     { header: 'ChangeItemY',                   get: (d) => exportNum(d.changeItemY) },
-    { header: 'ClickedChangeTarget',           get: (d) => exportNum(d.clickedChangeTarget) }
+    { header: 'ClickedChangeTarget',           get: (d) => exportNum(d.clickedChangeTarget) },
+    { header: 'MouseHitChangeTarget',          get: (d) => exportNum(d.mouseHitChangeTarget) }
 ];
 
 // --- Sheet 2（K Values）/ Sheet 3（Summary SetSize）共用 ---

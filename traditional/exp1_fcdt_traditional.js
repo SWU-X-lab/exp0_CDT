@@ -213,6 +213,7 @@ function readSubGroup() {
 
 // --- 设置表单 ---
 document.getElementById('start-btn').addEventListener('click', async () => {
+    if (experimentPhase !== 'setup') return;
     const form = document.getElementById('setup-form');
     if (!form.reportValidity()) return;
 
@@ -235,6 +236,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         return;
     }
     remoteStorage = null;
+    experimentPhase = 'initializing';
     p.subGroup = Number(subGroupValue);
 
     p.subName = '';
@@ -344,17 +346,20 @@ document.getElementById('start-btn').addEventListener('click', async () => {
 });
 
 function setupInstructionStart(merged) {
-    window.CDTInstructionDisplay.bind();
     if (!merged) return;
     const button = document.getElementById('merged-instructions-start');
     const hint = document.getElementById('legacy-start-hint');
     if (hint) hint.classList.add('hidden');
     button.classList.remove('hidden');
-    button.addEventListener('click', event => { if (event.isTrusted) void startFromInstructions(); });
 }
 
-function startFromInstructions() {
-    if (experimentPhase !== 'instructions' || !window.CDTInstructionDisplay.isFullscreen()) return;
+async function startFromInstructions() {
+    if (experimentPhase !== 'instructions') return;
+    experimentPhase = 'permission_pending';
+    if (!(await window.CDTInstructionDisplay.enter())) {
+        experimentPhase = 'instructions';
+        return;
+    }
     if (p.debugMode || resumeStartBlock > 1) startFormal();
     else startPractice();
 }
@@ -370,9 +375,12 @@ function switchScreen(screenName) {
 window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
+    if (experimentPhase === 'setup' && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        if (e.isTrusted) document.getElementById('start-btn').click();
+        return;
+    }
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
-        if (window.CDTMerged && window.CDTMerged.isMerged()) return; // 保留按钮原生键盘激活。
-        if (!window.CDTInstructionDisplay.isFullscreen()) return; // 允许 Space 激活全屏按钮。
         e.preventDefault();
         if (e.isTrusted) void startFromInstructions();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
@@ -531,18 +539,26 @@ function interruptActiveTrial() {
 }
 
 function isExperimentForeground() {
-    return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+    return window.CDTInstructionDisplay.isFullscreen() && !document.hidden &&
+        (typeof document.hasFocus !== 'function' || document.hasFocus());
 }
 
 function whenForeground(next) {
-    const resume = () => {
-        if (!isExperimentForeground()) return;
+    function cleanup() {
         document.removeEventListener('visibilitychange', resume);
         window.removeEventListener('focus', resume);
+        taskFullscreenDocument.removeEventListener('fullscreenchange', resume);
+        window.removeEventListener('pagehide', cleanup);
+    }
+    const resume = () => {
+        if (!isExperimentForeground()) return;
+        cleanup();
         next();
     };
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('focus', resume);
+    taskFullscreenDocument.addEventListener('fullscreenchange', resume);
+    window.addEventListener('pagehide', cleanup, { once: true });
     resume();
 }
 
@@ -550,6 +566,26 @@ document.addEventListener('visibilitychange', () => {
     if (document.hidden) interruptActiveTrial();
 });
 window.addEventListener('blur', interruptActiveTrial);
+
+const taskFullscreenDocument = window.CDTInstructionDisplay.displayDocument();
+function onTaskFullscreenChange() {
+    if (!window.CDTInstructionDisplay.isFullscreen()) {
+        interruptActiveTrial();
+        if (['trial_running', 'trial_locked', 'practice_running', 'practice_locked'].includes(experimentPhase)) {
+            drawBackground();
+        }
+    }
+}
+taskFullscreenDocument.addEventListener('fullscreenchange', onTaskFullscreenChange);
+window.addEventListener('pagehide', () => taskFullscreenDocument.removeEventListener('fullscreenchange', onTaskFullscreenChange), { once: true });
+document.addEventListener('keydown', event => {
+    if (event.code !== 'Space' || event.repeat || !event.isTrusted || window.CDTInstructionDisplay.isFullscreen()) return;
+    if (!['practice_running', 'practice_response', 'practice_locked', 'practice_end',
+        'trial_running', 'trial_response', 'trial_locked', 'break_countdown', 'break_wait'].includes(experimentPhase)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void window.CDTInstructionDisplay.enter();
+}, true);
 
 // (7) popstate（浏览器后退 / 前进）：压入 dummy 历史项并屏蔽后退
 if (!window.CDTMerged?.wantsJatos?.()) history.pushState({ phase: 'experiment' }, '');
@@ -670,6 +706,7 @@ async function runPracticeTrial() {
 }
 
 async function showMemoryArrayPractice(condition) {
+    if (!isExperimentForeground()) { trialInterrupted = true; showProbePractice(condition); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -952,6 +989,7 @@ async function runTrial() {
 }
 
 async function showMemoryArray(condition) {
+    if (!isExperimentForeground()) { trialInterrupted = true; showProbe(condition); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -1107,6 +1145,8 @@ function endBlock() {
 
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
+    } else if (window.CDTMerged?.isFirstTask()) {
+        void finishExperiment();
     } else {
         // 最后一组展示正确率，按空格后再进入保存流程。
         showFinalAccuracyScreen(blockAcc);

@@ -7,7 +7,7 @@
  * #break-phase.match-break 规则决定，与 block 间休息逐项一致。
  *
  * 流程：30 秒强制倒计时（SPACE 无效）→ 显示等待提示 → SPACE 进入第二个任务。
- * 调试组（组别 0）与 block 间休息一致，允许在倒计时未结束时按 SPACE 跳过。
+ * 正式与调试会话都完成 30 秒倒计时，再由一次新的 SPACE 按键进入下一任务。
  */
 (function (global) {
     'use strict';
@@ -44,16 +44,19 @@
         const nextTask = s.order[1];
         if (!nextTask) { M.navigate(M.buildDoneUrl(s.sessionId)); return; }
         const nextUrl = M.buildTaskUrl(nextTask, 2, s.sessionId);
-        const debug = s.group === 0;
 
         const cdEl = byId('rest-countdown');
         const waitEl = byId('rest-wait');
         const accEl = byId('rest-acc');
+        const taskAccEl = byId('rest-task-acc');
+        const feedback = s.tasks[s.order[0]].feedback;
+        const displayAccuracy = (value, label) => Number.isFinite(value) ? label + '：' + value + '%' : label + '：暂无可统计试次';
         const nudgeEl = byId('rest-nudge');
         const hintEl = byId('rest-hint');
-        if (accEl) accEl.textContent = '第一个任务已完成，请您短暂休息后继续认真完成第二个任务。';
+        if (accEl) accEl.textContent = displayAccuracy(feedback?.blockAccuracy, '最后一个区块正确率');
+        if (taskAccEl) taskAccEl.textContent = displayAccuracy(feedback?.taskAccuracy, '本任务总正确率');
         if (nudgeEl) nudgeEl.textContent = '请休息 ' + REST_SECONDS + ' 秒';
-        if (hintEl) hintEl.textContent = '您可以继续休息，或按【SPACE】开始第二个任务';
+        if (hintEl) hintEl.textContent = '按 SPACE 键结束休息，进入下一任务';
 
         let timeLeft = REST_SECONDS;
         let countdownDone = false;
@@ -71,7 +74,7 @@
             if (waitEl) waitEl.classList.remove('hidden');
         }
 
-        async function goNext() {
+        function goNext() {
             if (navigated) return;
             if (M.wantsJatos && M.wantsJatos()) {
                 try {
@@ -83,17 +86,15 @@
                 }
             }
             navigated = true;
-            if (M.jatosBridge?.()) await global.CDTInstructionDisplay.enter();
             M.navigate(nextUrl);
         }
 
-        // 正式组：倒计时期间 SPACE 无效，结束后按 SPACE 才进入第二个任务；
-        // 调试组：与 block 间休息一致，倒计时未结束也可按 SPACE 跳过。
+        // 倒计时期间 SPACE 无效；结束后必须重新按 SPACE，不自动跳转。
         function onKeyDown(e) {
             const isSpace = e.code === 'Space' || e.key === ' ' || e.keyCode === 32;
             if (!isSpace || e.repeat) return;
             if (e.preventDefault) e.preventDefault();
-            if (debug || countdownDone) goNext();
+            if (countdownDone) goNext();
         }
         global.document.addEventListener('keydown', onKeyDown);
 

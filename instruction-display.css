@@ -11,7 +11,6 @@
 }
 
 #instructions-phase [hidden] { display: none !important; }
-#instruction-fullscreen-gate { margin: min(20vh, 160px) auto 0; text-align: center; }
 #instruction-fullscreen-status { margin-top: 1rem; }
 #instructions-phase.match-instruct .instruct-container { width: min(54rem, 100%); }
 #instructions-phase.match-instruct .instruct-diagram {

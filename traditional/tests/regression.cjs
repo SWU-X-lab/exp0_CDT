@@ -26,7 +26,7 @@ function eventTarget(fields = {}) {
 
 function load(entry = 'index.html', options = {}) {
     const html = fs.readFileSync(path.join(root, entry), 'utf8');
-    assert.match(html, /<script src="exp1_fcdt_traditional\.js\?v=20261205-cdt"><\/script>/);
+    assert.match(html, /<script src="exp1_fcdt_traditional\.js\?v=20261205-after-instructions"><\/script>/);
     const elements = {};
     const draw = new Proxy({}, { get: () => () => {} });
     const autoDownloads = [];
@@ -78,6 +78,7 @@ function load(entry = 'index.html', options = {}) {
             buildKRow, kSheetFromRows, buildFormalTrials, buildDebugTrials, verifyFormalTrials, seedFromParticipantID, startFormal, finishExperiment,
             snapshot() { return { p, currentTrial, experimentPhase, stimData }; },
             testProbe() {
+                document.fullscreenElement = document.documentElement;
                 currentTrial = 0; currentBlock = runtimeNumBlocks; trialData = { isChange: 1, block: currentBlock, setSize: 4, studyDuration: 250 };
                 activeLocs = []; activeColors = [];
                 showProbe({ change: 1 });
@@ -151,7 +152,6 @@ test('两个实际 HTML 入口均可开始，调试结束只导出本地文件',
         a.endOneTrialRun();
         assert.equal(a.snapshot().experimentPhase, 'ending_wait');
         assert.equal(elements['final-acc'].innerText, '本组暂无有效试次');
-        await elements['instruction-fullscreen-button'].emit('click', {isTrusted: true});
         await window.emit('keydown', {key: ' ', code: 'Space', isTrusted: true});
         assert.equal(a.snapshot().experimentPhase, 'finished');
         assert.match(elements['cloud-save-status'].innerText, /调试数据不会上传/);
