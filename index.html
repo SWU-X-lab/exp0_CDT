@@ -15,7 +15,8 @@
     <script src="vendor/xlsx.full.min.js"></script>
     <script src="merged-session.js?v=20261204-exp0cdt-jatos1"></script>
     <script src="merged-export.js?v=20261204-exp0cdt-jatos1"></script>
-    <script src="shell.js?v=20261204-exp0cdt-jatos1"></script>
+    <script src="instruction-display.js?v=20261205-cdt"></script>
+    <script src="shell.js?v=20261205-cdt"></script>
 </head>
 
 <body>
@@ -28,7 +29,7 @@
             <h1>exp0_CDT</h1>
             <p class="subtitle">本次实验分为两部分，请全程不要退出全屏，认真阅读指导语完成实验</p>
 
-            <form id="setup-form">
+            <form id="setup-form" novalidate>
                 <div class="form-group">
                     <label for="subGroup">组别</label>
                     <select id="subGroup" required>
@@ -47,18 +48,12 @@
                 </div>
                 <div class="form-group">
                     <label for="subjectID">被试编号</label>
-                    <input type="text" id="subjectID" readonly placeholder="选择组别和类型后自动生成">
+                    <input type="text" id="subjectID" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="选择组别和类型后自动生成">
                 </div>
 
-                <details>
-                    <summary>主试调试入口</summary>
-                    <label for="debug-code">调试编号</label>
-                    <input type="text" id="debug-code" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="00000">
-                    <button type="button" id="debug-start-btn" class="btn">开始调试</button>
-                </details>
                 <p id="shell-status" role="status"></p>
                 <button type="button" id="recover-btn" class="btn hidden">回到本次任务</button>
-                <button type="button" id="start-btn" class="btn primary">开始实验</button>
+                <button type="submit" id="start-btn" class="btn primary">开始实验</button>
             </form>
 
         </div>

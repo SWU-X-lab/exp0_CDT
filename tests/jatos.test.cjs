@@ -31,7 +31,11 @@ function workbook(s, task, count = 60) {
             SetSize: setSize, IsChange: change, TrialStatus: n % 11 ? 'valid' : 'timeout',
             SubjectID: s.subjectID, Order: s.group, ExperimentVersion: task + '_fixture',
             Response: n % 11 ? change : null, CorrectResponse: change, RT: n % 11 ? 0.25 : null,
-            ChangeColorRGB: change ? '[0,255,0]' : null, SubName: 'SYNTHETIC_TEST_NAME'
+            ChangeColorRGB: change ? '[0,255,0]' : null, SubName: 'SYNTHETIC_TEST_NAME',
+            ...(task !== 'compare' ? {} : {
+                ChangeItemX: change ? 0 : null, ChangeItemY: change ? 71 : null,
+                ClickedChangeTarget: change && n % 11 ? j % 2 : null
+            })
         });
     }
     const wb = XLSX.utils.book_new();
@@ -80,6 +84,14 @@ test('merged formal payload contains 120 rows, both design orders and set-size K
             assert.equal(task.trials[1].RT, 0.25);
             assert.equal(task.kValues[0].K, 2);
             assert.equal(task.kValues[1].K, null);
+            if (task.task === 'compare') {
+                assert.equal(task.trials[0].ClickedChangeTarget, null);
+                assert.equal(task.trials[15].ChangeItemX, 0);
+                assert.equal(task.trials[15].ChangeItemY, 71);
+                assert.equal(task.trials[15].ClickedChangeTarget, 0);
+                assert.equal(task.trials[16].ClickedChangeTarget, 1);
+                assert.equal(task.trials[22].ClickedChangeTarget, null);
+            }
         }
         assert.doesNotMatch(JSON.stringify(result), /SubName|SYNTHETIC_TEST_NAME|workerId/);
         const bad = { ...wbs, compare: workbook(s, 'compare', 59) };

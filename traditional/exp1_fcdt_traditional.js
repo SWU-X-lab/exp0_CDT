@@ -79,7 +79,7 @@ let runtimeBreakLength = prefs.breakLength;
 //   1) 导出文件名   exp1_fcdt_<SubjectID>.xlsx
 //   2) 数据中的 experimentType / ExperimentType 字段
 const EXPERIMENT_NAME = 'traditional';
-const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_traditional_exp0_v2' : 'cdt_traditional';
+const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_traditional_exp0_v3' : 'cdt_traditional';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
     : 'session-' + Date.now() + '-' + Math.random().toString(16).slice(2);
@@ -273,8 +273,6 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     //   保证被试在不同时间点续做时看到的是同一条试次序列。
     formalPrngBaseSeed = p.rndSeed + 7919;   // 7919 = 质数偏移，避免与练习流撞车
 
-    if (!mergedSession) await requestTaskDisplay();
-
     if (!mergedSession && !p.debugMode && window.CLTStorage) {
         try {
             if (window.exp0LegacySupabaseReady) await window.exp0LegacySupabaseReady;
@@ -312,7 +310,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
 
     switchScreen('instructions');
     experimentPhase = 'instructions';
-    if (mergedSession) showMergedStart();
+    setupInstructionStart(!!mergedSession);
 
     if (resumeNotice) {
         if (resumeStartBlock > 1) {
@@ -345,34 +343,20 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     }
 });
 
-async function requestTaskDisplay() {
-    if (!p.debugMode && document.documentElement.requestFullscreen) {
-        try { await document.documentElement.requestFullscreen(); }
-        catch (err) { console.warn('Fullscreen denied.', err); }
-    }
-    return true;
-}
-
-function showMergedStart() {
+function setupInstructionStart(merged) {
+    window.CDTInstructionDisplay.bind();
+    if (!merged) return;
     const button = document.getElementById('merged-instructions-start');
     const hint = document.getElementById('legacy-start-hint');
     if (hint) hint.classList.add('hidden');
     button.classList.remove('hidden');
-    button.addEventListener('click', async e => {
-        if (!e.isTrusted || experimentPhase !== 'instructions') return;
-        button.disabled = true;
-        experimentPhase = 'permission_pending';
-        switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
-        const allowed = await requestTaskDisplay();
-        if (!allowed) {
-            switchScreen('instructions');
-            experimentPhase = 'instructions';
-            button.disabled = false;
-            return;
-        }
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
-    });
+    button.addEventListener('click', event => { if (event.isTrusted) void startFromInstructions(); });
+}
+
+function startFromInstructions() {
+    if (experimentPhase !== 'instructions' || !window.CDTInstructionDisplay.isFullscreen()) return;
+    if (p.debugMode || resumeStartBlock > 1) startFormal();
+    else startPractice();
 }
 
 function switchScreen(screenName) {
@@ -388,12 +372,9 @@ window.addEventListener('keydown', (e) => {
 
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
         if (window.CDTMerged && window.CDTMerged.isMerged()) return; // 保留按钮原生键盘激活。
+        if (!window.CDTInstructionDisplay.isFullscreen()) return; // 允许 Space 激活全屏按钮。
         e.preventDefault();
-        // 续做（resumeStartBlock > 1）：被试已在首次做过练习，跳过直接进正式，
-        // 从上次完成的下一组继续；否则正常走练习 → 正式流程。
-        // 调试组跳过练习直接进正式流程；续做组沿用既有跳过逻辑。
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
+        if (e.isTrusted) void startFromInstructions();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         startFormal();
@@ -467,7 +448,8 @@ window.addEventListener('keydown', (e) => {
         return;
     }
     if (e.key === 'Enter' && /^cdt-partial-/.test(e.target?.id || '')) return;
-    if (experimentPhase === 'instructions' && e.target?.id === 'merged-instructions-start' && e.key === 'Enter') return;
+    if (experimentPhase === 'instructions' && e.key === 'Enter' &&
+        ['merged-instructions-start', 'instruction-fullscreen-button'].includes(e.target?.id)) return;
     if (inFormField) return;                               // 表单输入：放行所有普通按键
     // 仅在保存阶段放行下载链接的 Enter，保留作答阶段的防误触规则。
     if (e.key === 'Enter' && (experimentPhase === 'upload' || experimentPhase === 'finished') &&

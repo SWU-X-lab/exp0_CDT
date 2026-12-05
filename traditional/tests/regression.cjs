@@ -26,7 +26,7 @@ function eventTarget(fields = {}) {
 
 function load(entry = 'index.html', options = {}) {
     const html = fs.readFileSync(path.join(root, entry), 'utf8');
-    assert.match(html, /<script src="exp1_fcdt_traditional\.js\?v=20261204-exp0cdt-jatos1"><\/script>/);
+    assert.match(html, /<script src="exp1_fcdt_traditional\.js\?v=20261205-cdt"><\/script>/);
     const elements = {};
     const draw = new Proxy({}, { get: () => () => {} });
     const autoDownloads = [];
@@ -51,10 +51,11 @@ function load(entry = 'index.html', options = {}) {
     const document = eventTarget({
         getElementById: id => elements[id] ?? null,
         hidden: false, hasFocus() { return !this.hidden; },
-        documentElement: {}, body: { appendChild() {} },
+        fullscreenElement: null,
+        documentElement: { requestFullscreen() { document.fullscreenElement = this; } }, body: { appendChild() {} },
         createElement() { return { style: {}, click() { autoDownloads.push(this.download); if (options.blockAutoDownload) throw Error('blocked'); }, remove() {} }; }
     });
-    const window = eventTarget({CLTStorage: storage, innerWidth: 1024, innerHeight: 768});
+    const window = eventTarget({document, CLTStorage: storage, innerWidth: 1024, innerHeight: 768});
     const context = vm.createContext({
         window, document, history: {pushState() {}},
         HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {},
@@ -71,6 +72,7 @@ function load(entry = 'index.html', options = {}) {
             write(wb) { workbookWrites.push(wb); if (options.breakExcel) throw Error('xlsx error'); return Uint8Array.from([0x50, 0x4b]); }
         }
     });
+    vm.runInContext(fs.readFileSync(path.join(root, '..', 'instruction-display.js'), 'utf8'), context);
     vm.runInContext(js + `
         globalThis.hooks = {
             buildKRow, kSheetFromRows, buildFormalTrials, buildDebugTrials, verifyFormalTrials, seedFromParticipantID, startFormal, finishExperiment,
@@ -149,7 +151,8 @@ test('两个实际 HTML 入口均可开始，调试结束只导出本地文件',
         a.endOneTrialRun();
         assert.equal(a.snapshot().experimentPhase, 'ending_wait');
         assert.equal(elements['final-acc'].innerText, '本组暂无有效试次');
-        await window.emit('keydown', {key: ' ', code: 'Space'});
+        await elements['instruction-fullscreen-button'].emit('click', {isTrusted: true});
+        await window.emit('keydown', {key: ' ', code: 'Space', isTrusted: true});
         assert.equal(a.snapshot().experimentPhase, 'finished');
         assert.match(elements['cloud-save-status'].innerText, /调试数据不会上传/);
         assert.equal(exported, 1);

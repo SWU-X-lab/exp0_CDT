@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'exp1_fcdt_compare.js'), 'utf8');
+const displaySource = fs.readFileSync(path.join(root, '..', 'instruction-display.js'), 'utf8');
 const adapterSource = fs.readFileSync(path.join(root, 'src/storage/supabase-storage.js'), 'utf8');
 const entries = ['index.html', 'exp1_fcdt_compare.html'];
 const version = 'cdt_compare_spatial_v2';
@@ -74,7 +75,7 @@ function browser(entry = entries[0], group = '0', code = '', resume = null, opti
         if (name === 'saveFinalResult' && options.cloudSave) return options.cloudSave(value);
         return name === 'saveFinalResult' ? { saved: true } : name === 'loadProgress' ? resume : null;
     }]));
-    const window = { ...target(), CLTStorage: storage, innerWidth: 1024, innerHeight: 768 };
+    const window = { ...target(), document, CLTStorage: storage, innerWidth: 1024, innerHeight: 768 };
     const addTimer = (fn, delay, interval = 0) => {
         const id = ++timerId;
         timers.set(id, { at: time + delay, fn, interval });
@@ -106,6 +107,7 @@ function browser(entry = entries[0], group = '0', code = '', resume = null, opti
         },
         exportsForTest: []
     });
+    vm.runInContext(displaySource, scope);
     vm.runInContext(source, scope, { filename: 'exp1_fcdt_compare.js' });
     const evaluate = expression => vm.runInContext(expression, scope);
     if (!options.realExport) evaluate('downloadXLSX = () => exportsForTest.push(JSON.parse(JSON.stringify(stimData)))');
@@ -127,7 +129,12 @@ function browser(entry = entries[0], group = '0', code = '', resume = null, opti
         }
         assert.fail('未达到预期流程状态：' + expression + '，当前：' + evaluate('experimentPhase'));
     }
-    const space = () => window.emit('keydown', { code: 'Space', key: ' ' });
+    const space = async () => {
+        if (evaluate("experimentPhase === 'instructions'") && !document.fullscreenElement)
+            await ids.get('instruction-fullscreen-button').emit('click', { isTrusted: true });
+        await window.emit('keydown', { code: 'Space', key: ' ', isTrusted: true });
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+    };
     return { evaluate, until, space, calls, downloads, workbooks, exportsForTest: scope.exportsForTest,
         start: () => ids.get('start-btn').emit('click'), canvas, document, window };
 }
@@ -407,7 +414,7 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         await b.start();
         assert.equal(b.evaluate('p.responseMapping'), mapping);
         await b.space();
-        let wrong, timed;
+        let wrong, timed, targetHit, targetMiss;
         for (let n=1;n<=60;n++) {
             if (n>1 && (n-1)%20===0) {
                 await b.until("experimentPhase === 'break_wait'");
@@ -421,6 +428,7 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
             assert.equal(diffs.filter(Boolean).length, row.isChange);
             if (row.isChange) {
                 assert.equal(diffs[row.changeItem], true);
+                assert.deepEqual([row.changeItemX, row.changeItemY], JSON.parse(row.itemLocs)[row.changeItem]);
                 const side = b.evaluate('locationSide(activeLocs[trialData.changeItem].x)');
                 assert.equal(row.changeSide, side);
                 assert.equal(row.plannedChangeSide, side);
@@ -431,7 +439,16 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
                 assert.equal(row.congruency, null);
                 assert.equal(row.changeItem, null);
             }
-            if (!wrong && row.congruency === 'incongruent') {
+            if (row.congruency === 'congruent' && !targetHit) {
+                targetHit = n;
+                b.evaluate('Object.assign(virtualCursor, probeSnapshot.locs[trialData.changeItem])');
+                await b.canvas.emit('mousedown', {button: 0});
+            } else if (row.congruency === 'congruent' && !targetMiss &&
+                       b.evaluate('probeSnapshot.locs.some((loc, i) => i !== trialData.changeItem && locationSide(loc.x) === trialData.correctClickSide)')) {
+                targetMiss = n;
+                b.evaluate('Object.assign(virtualCursor, probeSnapshot.locs.find((loc, i) => i !== trialData.changeItem && locationSide(loc.x) === trialData.correctClickSide))');
+                await b.canvas.emit('mousedown', {button: 0});
+            } else if (!wrong && row.congruency === 'incongruent') {
                 wrong = n;
                 await click(opposite, 2);  // 物理右键不得记录
                 assert.equal(b.evaluate('experimentPhase'), 'trial_response');
@@ -467,6 +484,13 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         assert.ok(b.calls.filter(([name])=>name==='saveProgress').every(([,r])=>
             r.responseMapping===mapping && r.experimentVersion===version));
         const book = b.workbooks[0];
+        assert.ok(targetHit && targetMiss);
+        assert.equal(book['Trial Data'][targetHit - 1].ClickedChangeTarget, 1);
+        assert.equal(book['Trial Data'][targetMiss - 1].ClickedChangeTarget, 0);
+        assert.equal(book['Trial Data'][targetMiss - 1].Accuracy, 1); // 非目标但指定侧正确
+        assert.equal(book['Trial Data'][wrong - 1].ClickedChangeTarget, undefined);
+        assert.equal(book['Trial Data'][timed - 1].ClickedChangeTarget, undefined);
+        assert.ok(trials.every(r => !Object.hasOwn(r, 'clickedChangeTarget'))); // 旧独立云表不新增列
         const keys = ['ResponseMapping', 'PlannedChangeSide', 'ChangeSide', 'CorrectClickSide', 'ClickSide', 'Congruency'];
         for (const sheet of ['Trial Data','Grouped Trials']) {
             assert.equal(book[sheet].length,60);
@@ -492,3 +516,14 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         }
     });
 }
+
+test('相容 change 试次的点击目标取值区分依据、非目标、超时与中断', () => {
+    const { evaluate } = browser();
+    const got = JSON.parse(evaluate(`JSON.stringify((() => {
+        const row = { isChange: 1, congruency: 'congruent', changeItem: 0, clickedItemIndex: 0, TrialStatus: 'valid' };
+        return [row, {...row, clickedItemIndex: 1}, {...row, clickedItemIndex: null},
+                {...row, isChange: 0}, {...row, congruency: 'incongruent'},
+                {...row, TrialStatus: 'timeout'}, {...row, TrialStatus: 'interrupted'}]
+            .map(candidate => clickedChangeTarget(candidate)); })())`));
+    assert.deepEqual(got, [1, 0, null, null, null, null, null]);
+});

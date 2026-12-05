@@ -155,9 +155,9 @@ test('首页选择映射到原有内部组别和反应映射值', () => {
     assert.match(shell, /mappingLetter === 'L' \? 'change-left' : mappingLetter === 'R' \? 'change-right'/);
     assert.match(shell, /M\.generateSubjectID\(v\.group, v\.mapping\)/);
     assert.doesNotMatch(shell, /resolveSubjectID/);
-    assert.match(html, /id="subjectID" readonly/);
-    assert.match(html, /id="debug-code"/);
-    assert.match(shell, /subjectID: debug \? '00000' : byId\('subjectID'\)\.value/);
+    assert.match(html, /id="subjectID" inputmode="numeric"/);
+    assert.doesNotMatch(html, /debug-code|debug-start-btn|主试调试入口|00000/);
+    assert.match(shell, /subjectID: debug \? '00000' : formalSubjectId\(v\)/);
 });
 
 test('createSession 可复用外壳预览过的编号，保证显示与落库一致', () => {
@@ -252,7 +252,7 @@ test('两个子程序都引入会话层、组别文案已更新、且合并时�
                        'compare/index.html', 'compare/exp1_fcdt_compare.html']) {
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
         assert.match(html, /<script src="\.\.\/merged-session\.js\?v=20261204-exp0cdt-jatos1"><\/script>/, rel);
-        assert.match(html, /exp1_fcdt_.*\.js\?v=20261204-exp0cdt-jatos1/, rel);
+        assert.match(html, /exp1_fcdt_.*\.js\?v=20261205-cdt/, rel);
     }
     for (const rel of ['traditional/exp1_fcdt_traditional.js', 'compare/exp1_fcdt_compare.js']) {
         const js = fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -283,7 +283,7 @@ test('休息页：30 秒倒计时、复用 block 间休息的全部样式类', (
         assert.match(html, new RegExp('class="' + cls + '"'), cls);
     }
     assert.match(html, /id="rest-countdown">30</);
-    assert.match(html, /<script src="merged-rest\.js\?v=20261204-exp0cdt-jatos1"><\/script>/);
+    assert.match(html, /<script src="merged-rest\.js\?v=20261205-cdt"><\/script>/);
     assert.equal(R.REST_SECONDS, 30);
     assert.match(js, /REST_SECONDS/);
     for (const sel of ['#break-phase.match-break .rest-acc',

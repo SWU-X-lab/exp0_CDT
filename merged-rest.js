@@ -71,7 +71,7 @@
             if (waitEl) waitEl.classList.remove('hidden');
         }
 
-        function goNext() {
+        async function goNext() {
             if (navigated) return;
             if (M.wantsJatos && M.wantsJatos()) {
                 try {
@@ -83,6 +83,7 @@
                 }
             }
             navigated = true;
+            if (M.jatosBridge?.()) await global.CDTInstructionDisplay.enter();
             M.navigate(nextUrl);
         }
 
