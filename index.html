@@ -3,19 +3,21 @@
 
 <head>
     <meta charset="UTF-8">
+    <script src="entry-display.js?v=20261205-after-instructions"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- 禁止缓存：避免浏览器使用旧版合并程序 -->
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>exp0_CDT · traditional 版 + compare 版</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="legacy-dependencies.js?v=20261204-exp0cdt-jatos1"></script>
     <script src="vendor/xlsx.full.min.js"></script>
-    <script src="merged-session.js?v=20261204-exp0cdt2"></script>
-    <script src="merged-export.js?v=20261204-exp0cdt2"></script>
-    <script src="shell.js?v=20261204-exp0cdt2"></script>
+    <script src="merged-session.js?v=20261205-combined-rest"></script>
+    <script src="merged-export.js?v=20261204-exp0cdt-jatos1"></script>
+    <script src="instruction-display.js?v=20261205-space-hit"></script>
+    <script src="shell.js?v=20261205-after-instructions"></script>
 </head>
 
 <body>
@@ -26,9 +28,9 @@
     <div id="setup-phase" class="screen">
         <div class="card">
             <h1>exp0_CDT</h1>
-            <p class="subtitle">本次实验分为两部分，请全程不要退出全屏，认真阅读指导语完成实验</p>
+            <p class="subtitle">本次实验分为两部分，任务开始后请保持全屏，认真阅读指导语完成实验</p>
 
-            <form id="setup-form">
+            <form id="setup-form" novalidate>
                 <div class="form-group">
                     <label for="subGroup">组别</label>
                     <select id="subGroup" required>
@@ -47,17 +49,13 @@
                 </div>
                 <div class="form-group">
                     <label for="subjectID">被试编号</label>
-                    <input type="text" id="subjectID" readonly placeholder="选择组别和类型后自动生成">
+                    <input type="text" id="subjectID" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="选择组别和类型后自动生成">
                 </div>
 
-                <details>
-                    <summary>主试调试入口</summary>
-                    <label for="debug-code">调试编号</label>
-                    <input type="text" id="debug-code" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="00000">
-                    <button type="button" id="debug-start-btn" class="btn">开始调试</button>
-                </details>
                 <p id="shell-status" role="status"></p>
-                <button type="button" id="start-btn" class="btn primary">开始实验</button>
+                <p id="recover-btn" class="start-hint hidden">按 SPACE 回到本次任务</p>
+                <button type="button" id="start-btn" class="btn primary hidden" hidden tabindex="-1" aria-hidden="true">开始实验</button>
+                <p class="start-hint" id="setup-start-hint">信息填写完成后，按 SPACE 开始实验</p>
             </form>
 
         </div>
@@ -71,6 +69,7 @@
             <p class="end-line">感谢您的参与！</p>
             <p id="done-local-status" class="end-status" role="status">本地 Excel：正在合并，请稍候。</p>
             <p id="done-cloud-status" class="end-status" role="status">云端保存：正在处理。</p>
+            <button id="jatos-retry-btn" type="button" class="btn hidden" hidden>重试 JATOS 保存／确认</button>
             <p class="start-hint">两个任务的数据已合并为一个 Excel（含两个任务各自的完整数据表与合并长表），请检查是否自动下载；如未自动下载，请点击下方链接。</p>
             <div id="done-manual-download" class="hidden" style="margin-top: 1em;">
                 <a id="done-manual-download-link" href="#" download>下载合并结果</a>

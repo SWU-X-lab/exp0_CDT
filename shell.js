@@ -14,6 +14,7 @@
     'use strict';
 
     const M = global.CDTMerged;
+    let recoverSession = null;
 
     function byId(id) { return global.document.getElementById(id); }
 
@@ -44,41 +45,50 @@
 
     function refreshHint() {
         const v = formValues(), id = byId('subjectID');
-        if (!v.group || !v.mapping) return void (id.value = '');
-        const key = v.group + '|' + v.mapping;
-        if (!previewIds.has(key)) previewIds.set(key, M.generateSubjectID(v.group, v.mapping));
-        id.value = previewIds.get(key);
+        id.value = formalSubjectId(v);
     }
 
-    function start(debug) {
+    function formalSubjectId(v) {
+        if (!v.group || !v.mapping) return '';
+        const key = v.group + '|' + v.mapping;
+        if (!previewIds.has(key)) previewIds.set(key, M.generateSubjectID(v.group, v.mapping));
+        return previewIds.get(key);
+    }
+
+    function navigateToTask(url) {
+        M.navigate(url);
+    }
+
+    function start() {
         const status = byId('shell-status');
         if (status) status.textContent = '';
+        if (M.wantsJatos() && !M.jatosBridge()) {
+            if (status) status.textContent = '未连接 JATOS，请从 JATOS 运行链接进入。';
+            return;
+        }
         const v = formValues();
+        const debug = M.normalizeDigits(byId('subjectID').value) === '00000';
         const group = v.group || (Math.random() < 0.5 ? '1' : '2');
         const mapping = v.mapping || (Math.random() < 0.5 ? 'change-left' : 'change-right');
-        if (debug) {
-            if (M.normalizeDigits(byId('debug-code').value) !== '00000') {
-                if (status) status.textContent = '请输入调试编号 00000。';
-                return;
-            }
-        } else if (!v.group || !v.mapping) {
+        if (!debug && (!v.group || !v.mapping)) {
             byId('setup-form').reportValidity();
             return;
         }
-        refreshHint();
         const previous = M.readSession();
+        if (M.jatosBridge() && previous && !previous.debugMode) return;
         if (previous && !previous.order.every(task => previous.tasks[task].done) &&
             !global.confirm('本浏览器还有未完成的会话。新开会话会覆盖暂存；请先让主试备份，再确认是否继续。')) return;
         const session = M.createSession({
             group: debug ? 0 : group,
             responseMapping: mapping,
-            subjectID: debug ? '00000' : byId('subjectID').value,
+            subjectID: debug ? '00000' : formalSubjectId(v),
             debugMode: debug,
             assignedGroup: group
         });
         try {
             M.writeSession(session);
-            global.location.href = M.buildTaskUrl(session.order[0], 1, session.sessionId);
+            byId('start-btn').disabled = true;
+            void navigateToTask(M.buildTaskUrl(session.order[0], 1, session.sessionId));
         } catch (error) {
             if (status) status.textContent = '无法写入本地会话，请联系主试。';
         }
@@ -86,7 +96,13 @@
 
     function init() {
         if (!M) return;
-        const params = new URLSearchParams(global.location.search || '');
+        if (M.wantsJatos() && !M.jatosBridge()) {
+            show('setup-phase');
+            byId('shell-status').textContent = '未连接 JATOS，请从 JATOS 运行链接进入。';
+            byId('start-btn').disabled = true;
+            return;
+        }
+        const params = new URLSearchParams(M.routeUrl()?.search || '');
         if (params.get('phase') === 'done') {
             // 结束语界面只在第二个任务完成后显示；同时执行合并导出。
             const session = M.readSession();
@@ -106,11 +122,43 @@
         }
 
         show('setup-phase');
-        byId('subGroup').addEventListener('change', refreshHint);
-        byId('responseMapping').addEventListener('change', refreshHint);
-        byId('setup-form').addEventListener('submit', e => { e.preventDefault(); });
-        byId('start-btn').addEventListener('click', () => start(false));
-        byId('debug-start-btn').addEventListener('click', () => start(true));
+        const id = byId('subjectID');
+        const updatePreview = () => {
+            if (M.normalizeDigits(id.value) !== '00000') refreshHint();
+        };
+        byId('subGroup').addEventListener('change', updatePreview);
+        byId('responseMapping').addEventListener('change', updatePreview);
+        id.addEventListener('focus', () => id.select());
+        id.addEventListener('input', () => {
+            const value = M.normalizeDigits(id.value);
+            if (/^0{0,5}$/.test(value)) id.value = value;
+            else { refreshHint(); id.select(); }
+        });
+        id.addEventListener('blur', () => {
+            if (M.normalizeDigits(id.value) !== '00000') refreshHint();
+        });
+        byId('setup-form').addEventListener('submit', event => {
+            event.preventDefault();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.code !== 'Space' || event.repeat || !event.isTrusted || byId('setup-phase').classList.contains('hidden')) return;
+            event.preventDefault();
+            if (recoverSession) recoverSession();
+            else if (!byId('start-btn').disabled) start();
+        });
+        const previous = M.jatosBridge() && M.readSession();
+        if (previous && !previous.debugMode) {
+            byId('start-btn').disabled = true;
+            byId('shell-status').textContent = '本次 JATOS 会话已有暂存记录，请按 SPACE 恢复；不会另开被试记录。';
+            const recover = byId('recover-btn');
+            recover.classList.remove('hidden');
+            recoverSession = () => {
+                const pos = previous.order.findIndex(task => !previous.tasks[task].done);
+                if (pos < 0) M.navigate(M.buildDoneUrl(previous.sessionId));
+                else if (pos === 1 && !previous.interTaskRestCompleted) M.navigate(M.buildRestUrl(previous.sessionId));
+                else void navigateToTask(M.buildTaskUrl(previous.order[pos], pos + 1, previous.sessionId));
+            };
+        }
         refreshHint();
     }
 

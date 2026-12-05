@@ -155,9 +155,9 @@ test('首页选择映射到原有内部组别和反应映射值', () => {
     assert.match(shell, /mappingLetter === 'L' \? 'change-left' : mappingLetter === 'R' \? 'change-right'/);
     assert.match(shell, /M\.generateSubjectID\(v\.group, v\.mapping\)/);
     assert.doesNotMatch(shell, /resolveSubjectID/);
-    assert.match(html, /id="subjectID" readonly/);
-    assert.match(html, /id="debug-code"/);
-    assert.match(shell, /subjectID: debug \? '00000' : byId\('subjectID'\)\.value/);
+    assert.match(html, /id="subjectID" inputmode="numeric"/);
+    assert.doesNotMatch(html, /debug-code|debug-start-btn|主试调试入口|00000/);
+    assert.match(shell, /subjectID: debug \? '00000' : formalSubjectId\(v\)/);
 });
 
 test('createSession 可复用外壳预览过的编号，保证显示与落库一致', () => {
@@ -251,8 +251,8 @@ test('两个子程序都引入会话层、组别文案已更新、且合并时�
     for (const rel of ['traditional/index.html', 'traditional/exp1_fcdt_traditional.html',
                        'compare/index.html', 'compare/exp1_fcdt_compare.html']) {
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-        assert.match(html, /<script src="\.\.\/merged-session\.js\?v=20261204-exp0cdt2"><\/script>/, rel);
-        assert.match(html, /exp1_fcdt_.*\.js\?v=20261204-exp0cdt2/, rel);
+        assert.match(html, /<script src="\.\.\/merged-session\.js\?v=20261205-combined-rest"><\/script>/, rel);
+        assert.match(html, /exp1_fcdt_.*\.js\?v=20261205-after-instructions/, rel);
     }
     for (const rel of ['traditional/exp1_fcdt_traditional.js', 'compare/exp1_fcdt_compare.js']) {
         const js = fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -283,7 +283,7 @@ test('休息页：30 秒倒计时、复用 block 间休息的全部样式类', (
         assert.match(html, new RegExp('class="' + cls + '"'), cls);
     }
     assert.match(html, /id="rest-countdown">30</);
-    assert.match(html, /<script src="merged-rest\.js\?v=20261204-exp0cdt2"><\/script>/);
+    assert.match(html, /<script src="merged-rest\.js\?v=20261205-after-instructions"><\/script>/);
     assert.equal(R.REST_SECONDS, 30);
     assert.match(js, /REST_SECONDS/);
     for (const sel of ['#break-phase.match-break .rest-acc',
@@ -301,7 +301,7 @@ function withRestMocks(session, fn) {
     };
     let keyHandler = null, tick = null;
     const nodes = {};
-    for (const id of ['rest-countdown', 'rest-wait', 'rest-acc', 'rest-nudge', 'rest-hint']) {
+    for (const id of ['rest-countdown', 'rest-wait', 'rest-acc', 'rest-task-acc', 'rest-nudge', 'rest-hint']) {
         const hidden = new Set(['hidden']);
         nodes[id] = {
             textContent: '', innerHTML: '',
@@ -330,10 +330,13 @@ test('正式组：强制 30 秒，倒计时内 SPACE 无效，结束后 SPACE �
     resetStore();
     const s = M.createSession({ group: 1, responseMapping: 'change-left' });
     s.tasks.traditional.done = true;
+    s.tasks.traditional.feedback = { blockAccuracy: 70, taskAccuracy: 58 };
     M.writeSession(s);
     withRestMocks(s, (nodes, getKey, getTick) => {
         const state = R.run();
         assert.equal(nodes['rest-countdown'].textContent, '30');
+        assert.equal(nodes['rest-acc'].textContent, '最后一个区块正确率：70%');
+        assert.equal(nodes['rest-task-acc'].textContent, '本任务总正确率：58%');
         assert.equal(nodes['rest-wait']._hidden.has('hidden'), true);
         getKey()({ code: 'Space', preventDefault() {} });
         assert.equal(global.location.href, '', '强制休息期间不能跳过');
@@ -347,15 +350,19 @@ test('正式组：强制 30 秒，倒计时内 SPACE 无效，结束后 SPACE �
     });
 });
 
-test('调试组：任务间休息可按 SPACE 立即跳过（与 block 间调试一致）', () => {
+test('调试组：任务间休息同样等待 30 秒，再按 SPACE 进入任务 2', () => {
     resetStore();
     const s = M.createSession({ group: 0, debugMode: true, assignedGroup: 1, responseMapping: '' });
     s.tasks.traditional.done = true;
     M.writeSession(s);
     assert.equal(s.subjectID, '00000');
-    withRestMocks(s, (nodes, getKey) => {
+    withRestMocks(s, (nodes, getKey, getTick) => {
         R.run();
         assert.equal(nodes['rest-countdown'].textContent, '30');
+        getKey()({ code: 'Space', preventDefault() {} });
+        assert.equal(global.location.href, '', '调试场次也不能提前跳过任务间休息');
+        for (let i = 0; i < 30; i++) getTick()();
+        assert.equal(global.location.href, '', '倒计时结束后不自动跳转');
         getKey()({ code: 'Space', preventDefault() {} });
         assert.match(global.location.href, /^compare\/index\.html\?merged=1&task=compare&pos=2&sid=/);
     });
@@ -386,10 +393,13 @@ test('finishTask：任务 1 → 30 秒休息页；任务 2 → 结束语页', ()
     try {
         global.location = { search: '?merged=1&task=traditional&pos=1&sid=' + s.sessionId, href: '' };
         M.saveWorkbook(global.XLSX.read(makeWorkbook('traditional', 1), { type: 'base64' }), 'traditional.xlsx');
-        const u1 = M.finishTask(planRows());
+        assert.equal(M.isFirstTask(), true);
+        const u1 = M.finishTask(planRows().map(row => ({ ...row, accuracy: row.TrialGlobal % 3 ? 1 : 0 })));
         assert.match(u1, /^between-rest\.html\?sid=/);
+        assert.deepEqual(M.readSession().tasks.traditional.feedback, { blockAccuracy: 65, taskAccuracy: 67 });
 
         global.location = { search: '?merged=1&task=compare&pos=2&sid=' + s.sessionId, href: '' };
+        assert.equal(M.isFirstTask(), false);
         M.saveWorkbook(global.XLSX.read(makeWorkbook('compare', 1), { type: 'base64' }), 'compare.xlsx');
         const u2 = M.finishTask(planRows());
         assert.match(u2, /^index\.html\?phase=done&sid=/);
@@ -631,5 +641,19 @@ test('两任务的本地文件和关键刺激参数均可通过当前仓库验�
             assert.match(js, pattern);
         }
         assert.match(js, /window\.CDTMerged\.memoryColors\(colorIndexArr, condition\.setSize, condition\)/);
+    }
+});
+
+test('普通和旧任务入口都将原四面板 SVG 与可选择的指导语保留在全屏内容里', () => {
+    for (const task of ['traditional', 'compare']) {
+        for (const file of ['index.html', 'exp1_fcdt_' + task + '.html']) {
+            const html = fs.readFileSync(path.join(ROOT, task, file), 'utf8');
+            const content = html.slice(html.indexOf('id="instruction-content"'), html.indexOf('id="experiment-phase"'));
+            assert.match(content, /<svg viewBox="0 0 620 195"/);
+            for (const caption of ['500ms', '4/6个', '250ms', '1000ms', task === 'compare' ? '移动光标点击' : '键盘判断']) {
+                assert.ok(content.includes('>' + caption + '</text>'), task + '/' + file + ' missing ' + caption);
+            }
+            assert.match(content, /instruct-body/);
+        }
     }
 });

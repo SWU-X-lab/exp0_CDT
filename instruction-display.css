@@ -1,0 +1,27 @@
+/* Viewport-filling instructions; the original vector diagrams scale with the display. */
+#instructions-phase.match-instruct {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 100%;
+    align-items: flex-start;
+    padding: clamp(12px, 3vh, 32px) clamp(16px, 4vw, 40px);
+    overflow-y: auto;
+    background: #fff !important;
+    color: #111;
+}
+
+#instructions-phase [hidden] { display: none !important; }
+#instruction-fullscreen-status { margin-top: 1rem; }
+#instructions-phase.match-instruct .instruct-container { width: min(54rem, 100%); }
+#instructions-phase.match-instruct .instruct-diagram {
+    width: min(620px, 100%, 110vh);
+    margin-top: 0;
+}
+#instructions-phase.match-instruct .instruct-text { text-align: left; }
+#instructions-phase.match-instruct .instruct-title { text-align: center; }
+#instructions-phase.match-instruct .instruct-body p {
+    font-size: clamp(1rem, 2.8vh, 1.25rem);
+    line-height: 1.48;
+    margin: 0.35em 0;
+}
+#merged-instructions-start { margin-top: 0.7em; }

@@ -79,7 +79,7 @@ let runtimeBreakLength = prefs.breakLength;
 //   1) 导出文件名   exp1_fcdt_<SubjectID>.xlsx
 //   2) 数据中的 experimentType / ExperimentType 字段
 const EXPERIMENT_NAME = 'traditional';
-const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_traditional_exp0_v2' : 'cdt_traditional';
+const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_traditional_exp0_v3' : 'cdt_traditional';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
     : 'session-' + Date.now() + '-' + Math.random().toString(16).slice(2);
@@ -213,6 +213,7 @@ function readSubGroup() {
 
 // --- 设置表单 ---
 document.getElementById('start-btn').addEventListener('click', async () => {
+    if (experimentPhase !== 'setup') return;
     const form = document.getElementById('setup-form');
     if (!form.reportValidity()) return;
 
@@ -235,6 +236,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         return;
     }
     remoteStorage = null;
+    experimentPhase = 'initializing';
     p.subGroup = Number(subGroupValue);
 
     p.subName = '';
@@ -273,10 +275,9 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     //   保证被试在不同时间点续做时看到的是同一条试次序列。
     formalPrngBaseSeed = p.rndSeed + 7919;   // 7919 = 质数偏移，避免与练习流撞车
 
-    if (!mergedSession) await requestTaskDisplay();
-
     if (!mergedSession && !p.debugMode && window.CLTStorage) {
         try {
+            if (window.exp0LegacySupabaseReady) await window.exp0LegacySupabaseReady;
             const initial = await window.CLTStorage.initializeStorage({ participant: p, experiment: EXPERIMENT_NAME });
             if (!initial || initial.backend !== 'local') remoteStorage = window.CLTStorage;
         } catch (err) {
@@ -311,7 +312,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
 
     switchScreen('instructions');
     experimentPhase = 'instructions';
-    if (mergedSession) showMergedStart();
+    setupInstructionStart(!!mergedSession);
 
     if (resumeNotice) {
         if (resumeStartBlock > 1) {
@@ -344,34 +345,23 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     }
 });
 
-async function requestTaskDisplay() {
-    if (!p.debugMode && document.documentElement.requestFullscreen) {
-        try { await document.documentElement.requestFullscreen(); }
-        catch (err) { console.warn('Fullscreen denied.', err); }
-    }
-    return true;
-}
-
-function showMergedStart() {
+function setupInstructionStart(merged) {
+    if (!merged) return;
     const button = document.getElementById('merged-instructions-start');
     const hint = document.getElementById('legacy-start-hint');
     if (hint) hint.classList.add('hidden');
     button.classList.remove('hidden');
-    button.addEventListener('click', async e => {
-        if (!e.isTrusted || experimentPhase !== 'instructions') return;
-        button.disabled = true;
-        experimentPhase = 'permission_pending';
-        switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
-        const allowed = await requestTaskDisplay();
-        if (!allowed) {
-            switchScreen('instructions');
-            experimentPhase = 'instructions';
-            button.disabled = false;
-            return;
-        }
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
-    });
+}
+
+async function startFromInstructions() {
+    if (experimentPhase !== 'instructions') return;
+    experimentPhase = 'permission_pending';
+    if (!(await window.CDTInstructionDisplay.enter())) {
+        experimentPhase = 'instructions';
+        return;
+    }
+    if (p.debugMode || resumeStartBlock > 1) startFormal();
+    else startPractice();
 }
 
 function switchScreen(screenName) {
@@ -385,14 +375,14 @@ function switchScreen(screenName) {
 window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
-    if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
-        if (window.CDTMerged && window.CDTMerged.isMerged()) return; // 保留按钮原生键盘激活。
+    if (experimentPhase === 'setup' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
-        // 续做（resumeStartBlock > 1）：被试已在首次做过练习，跳过直接进正式，
-        // 从上次完成的下一组继续；否则正常走练习 → 正式流程。
-        // 调试组跳过练习直接进正式流程；续做组沿用既有跳过逻辑。
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
+        if (e.isTrusted) document.getElementById('start-btn').click();
+        return;
+    }
+    if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        if (e.isTrusted) void startFromInstructions();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         startFormal();
@@ -466,7 +456,8 @@ window.addEventListener('keydown', (e) => {
         return;
     }
     if (e.key === 'Enter' && /^cdt-partial-/.test(e.target?.id || '')) return;
-    if (experimentPhase === 'instructions' && e.target?.id === 'merged-instructions-start' && e.key === 'Enter') return;
+    if (experimentPhase === 'instructions' && e.key === 'Enter' &&
+        ['merged-instructions-start', 'instruction-fullscreen-button'].includes(e.target?.id)) return;
     if (inFormField) return;                               // 表单输入：放行所有普通按键
     // 仅在保存阶段放行下载链接的 Enter，保留作答阶段的防误触规则。
     if (e.key === 'Enter' && (experimentPhase === 'upload' || experimentPhase === 'finished') &&
@@ -548,18 +539,26 @@ function interruptActiveTrial() {
 }
 
 function isExperimentForeground() {
-    return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+    return window.CDTInstructionDisplay.isFullscreen() && !document.hidden &&
+        (typeof document.hasFocus !== 'function' || document.hasFocus());
 }
 
 function whenForeground(next) {
-    const resume = () => {
-        if (!isExperimentForeground()) return;
+    function cleanup() {
         document.removeEventListener('visibilitychange', resume);
         window.removeEventListener('focus', resume);
+        taskFullscreenDocument.removeEventListener('fullscreenchange', resume);
+        window.removeEventListener('pagehide', cleanup);
+    }
+    const resume = () => {
+        if (!isExperimentForeground()) return;
+        cleanup();
         next();
     };
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('focus', resume);
+    taskFullscreenDocument.addEventListener('fullscreenchange', resume);
+    window.addEventListener('pagehide', cleanup, { once: true });
     resume();
 }
 
@@ -568,9 +567,30 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', interruptActiveTrial);
 
+const taskFullscreenDocument = window.CDTInstructionDisplay.displayDocument();
+function onTaskFullscreenChange() {
+    if (!window.CDTInstructionDisplay.isFullscreen()) {
+        interruptActiveTrial();
+        if (['trial_running', 'trial_locked', 'practice_running', 'practice_locked'].includes(experimentPhase)) {
+            drawBackground();
+        }
+    }
+}
+taskFullscreenDocument.addEventListener('fullscreenchange', onTaskFullscreenChange);
+window.addEventListener('pagehide', () => taskFullscreenDocument.removeEventListener('fullscreenchange', onTaskFullscreenChange), { once: true });
+document.addEventListener('keydown', event => {
+    if (event.code !== 'Space' || event.repeat || !event.isTrusted || window.CDTInstructionDisplay.isFullscreen()) return;
+    if (!['practice_running', 'practice_response', 'practice_locked', 'practice_end',
+        'trial_running', 'trial_response', 'trial_locked', 'break_countdown', 'break_wait'].includes(experimentPhase)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void window.CDTInstructionDisplay.enter();
+}, true);
+
 // (7) popstate（浏览器后退 / 前进）：压入 dummy 历史项并屏蔽后退
-history.pushState({ phase: 'experiment' }, '');
+if (!window.CDTMerged?.wantsJatos?.()) history.pushState({ phase: 'experiment' }, '');
 window.addEventListener('popstate', () => {
+    if (window.CDTMerged?.wantsJatos?.()) return;
     const phase = experimentPhase;
     if (phase !== 'setup' && phase !== 'finished') {
         // 实验进行中：阻止后退，立即推回一项
@@ -686,6 +706,7 @@ async function runPracticeTrial() {
 }
 
 async function showMemoryArrayPractice(condition) {
+    if (!isExperimentForeground()) { trialInterrupted = true; showProbePractice(condition); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -968,6 +989,7 @@ async function runTrial() {
 }
 
 async function showMemoryArray(condition) {
+    if (!isExperimentForeground()) { trialInterrupted = true; showProbe(condition); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -1123,6 +1145,8 @@ function endBlock() {
 
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
+    } else if (window.CDTMerged?.isFirstTask()) {
+        void finishExperiment();
     } else {
         // 最后一组展示正确率，按空格后再进入保存流程。
         showFinalAccuracyScreen(blockAcc);
