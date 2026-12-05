@@ -251,8 +251,8 @@ test('两个子程序都引入会话层、组别文案已更新、且合并时�
     for (const rel of ['traditional/index.html', 'traditional/exp1_fcdt_traditional.html',
                        'compare/index.html', 'compare/exp1_fcdt_compare.html']) {
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-        assert.match(html, /<script src="\.\.\/merged-session\.js\?v=20261204-exp0cdt2"><\/script>/, rel);
-        assert.match(html, /exp1_fcdt_.*\.js\?v=20261204-exp0cdt2/, rel);
+        assert.match(html, /<script src="\.\.\/merged-session\.js\?v=20261204-exp0cdt-jatos1"><\/script>/, rel);
+        assert.match(html, /exp1_fcdt_.*\.js\?v=20261204-exp0cdt-jatos1/, rel);
     }
     for (const rel of ['traditional/exp1_fcdt_traditional.js', 'compare/exp1_fcdt_compare.js']) {
         const js = fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -283,7 +283,7 @@ test('休息页：30 秒倒计时、复用 block 间休息的全部样式类', (
         assert.match(html, new RegExp('class="' + cls + '"'), cls);
     }
     assert.match(html, /id="rest-countdown">30</);
-    assert.match(html, /<script src="merged-rest\.js\?v=20261204-exp0cdt2"><\/script>/);
+    assert.match(html, /<script src="merged-rest\.js\?v=20261204-exp0cdt-jatos1"><\/script>/);
     assert.equal(R.REST_SECONDS, 30);
     assert.match(js, /REST_SECONDS/);
     for (const sel of ['#break-phase.match-break .rest-acc',
