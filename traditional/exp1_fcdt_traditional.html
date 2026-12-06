@@ -3,22 +3,24 @@
 
 <head>
     <meta charset="UTF-8">
+    <script src="../entry-display.js?v=20261205-after-instructions"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- 禁止缓存：避免浏览器用旧版 exp1_fcdt.html / exp1_fcdt.js 运行实验 -->
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>全探测变化觉察任务 (Full-Probe Change Detection)</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="../instruction-display.css?v=20261205-cdt-direct-instructions">
     <script>window.CLT_STORAGE_BACKEND = 'supabase';</script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="../legacy-dependencies.js?v=20261204-exp0cdt-jatos1"></script>
     <script src="vendor/xlsx.full.min.js"></script>
     <script src="src/storage/supabase-storage.js"></script>
     <script src="src/storage/index.js"></script>
     <!-- exp0_CDT 会话层：仅在由外壳 exp0_CDT/index.html 启动（URL 带 merged=1）时介入；
          直接打开本页面时完全不干预，程序行为与源版本一致。 -->
-    <script src="../merged-session.js?v=20261204-exp0cdt2"></script>
+    <script src="../merged-session.js?v=20261205-combined-rest"></script>
 </head>
 
 <body>
@@ -46,14 +48,15 @@
                     <input type="text" id="subjectID" readonly placeholder="未填写被试代码时自动生成">
                 </div>
 
-                <button type="button" id="start-btn" class="btn primary">开始实验</button>
+                <button type="button" id="start-btn" class="btn primary hidden" hidden tabindex="-1" aria-hidden="true">开始实验</button>
+                <p class="start-hint" id="setup-start-hint">信息填写完成后，按 SPACE 开始实验</p>
             </form>
         </div>
     </div>
 
-    <!-- 2. 指导语阶段（匹配 .m 文件 instruct_image_FullProbe.png 风格：白底+示意图+中文文本；MATLAB 原资源名仅作历史溯源） -->
+    <!-- 2. 指导语阶段：直接展示文字和示意图，开始任务时请求全屏。 -->
     <div id="instructions-phase" class="screen hidden match-instruct">
-        <div class="instruct-container">
+        <div id="instruction-content" class="instruct-container">
             <!-- 断点续做提示：仅当检测到上次未完成进度时显示，告知将从第 N 组继续 -->
             <div id="resume-notice" class="resume-notice hidden">
                 <p>检测到您上次未完成实验，将从上次完成后的位置继续。</p>
@@ -110,7 +113,8 @@
                 <div class="instruct-body">
                     <p>记忆阶段您将会看到【4/6个色块】出现在圆形区域内的随机位置</p>
                     <p>请集中注意力记住所有色块的颜色和位置</p>
-                    <p>记忆阵列固定呈现250毫秒，请集中注意力记住所有色块的颜色和位置</p>
+                    <p>记忆阵列只呈现 250 毫秒</p>
+                    <p>每轮先看中央注视点 500 毫秒；记忆阵列消失后，注视点再保留 1000 毫秒，随后出现探测画面。</p>
                     <div class="blank-line"></div>
                     <p>请在探测阶段判断所有色块的【颜色】和【位置】是否与记忆阶段完全一致</p>
                     <p>如果您认为<strong>完全一致</strong>，请按键盘【Z】键</p>
@@ -118,7 +122,8 @@
                     <p>请在保证准确的情况下尽快做出反应</p>
                     <p>请在<b>4 秒内</b>做出反应，超时将视为未作答</p>
                     <p id="legacy-start-hint" style="font-weight:bold;">请仔细阅读指导语，理解后按【SPACE】键【开始练习】</p>
-                    <button type="button" class="btn primary hidden" id="merged-instructions-start">开始本任务</button>
+                    <p class="rest-hint hidden" id="merged-instructions-start">按 SPACE 开始本任务</p>
+                    <p id="instruction-fullscreen-status" role="status"></p>
                 </div>
             </div>
         </div>
@@ -168,7 +173,8 @@
         </div>
     </div>
 
-    <script src="exp1_fcdt_traditional.js?v=20261204-exp0cdt2"></script>
+    <script src="../instruction-display.js?v=20261205-space-hit"></script>
+    <script src="exp1_fcdt_traditional.js?v=20261205-after-instructions"></script>
 </body>
 
 </html>

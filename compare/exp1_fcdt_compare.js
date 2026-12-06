@@ -71,7 +71,7 @@ let runtimeBreakLength = prefs.breakLength;
 //   1) 导出文件名   exp1_fcdt_<SubjectID>.xlsx
 //   2) 数据中的 experimentType / ExperimentType 字段
 const EXPERIMENT_NAME = 'compare';
-const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_compare_spatial_v2_exp0_v2' : 'cdt_compare_spatial_v2';
+const EXPERIMENT_VERSION = window.CDTMerged?.isMerged() ? 'cdt_compare_spatial_v2_exp0_v3' : 'cdt_compare_spatial_v2';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
     : 'session-' + Date.now() + '-' + Math.random().toString(16).slice(2);
@@ -295,10 +295,9 @@ async function startExperiment() {
     //   保证被试在不同时间点续做时看到的是同一条试次序列。
     formalPrngBaseSeed = p.rndSeed + 7919;   // 7919 = 质数偏移，避免与练习流撞车
 
-    if (!mergedSession && !(await requestTaskDisplay())) return;
-
     const storage = experimentStorage();
     try {
+        if (storage && window.exp0LegacySupabaseReady) await window.exp0LegacySupabaseReady;
         if (storage) await storage.initializeStorage({ participant: p, experiment: EXPERIMENT_NAME });
     } catch (err) {
         // 云端不可用时仍继续实验，结束时保留本地 Excel 导出。
@@ -334,7 +333,7 @@ async function startExperiment() {
 
     switchScreen('instructions');
     experimentPhase = 'instructions';
-    if (mergedSession) showMergedStart();
+    setupInstructionStart(!!mergedSession);
 
     if (resumeNotice) {
         if (resumeStartBlock > 1) {
@@ -374,11 +373,8 @@ async function requestTaskDisplay() {
         return false;
     }
     try {
-        // 先请求 Pointer Lock，再请求全屏；必须在同一次真实点击中同步发起。
+        // 仅在被试确认指导语并开始任务后请求 Pointer Lock。
         const lock = canvas.requestPointerLock();
-        const fullscreen = document.documentElement.requestFullscreen
-            ? Promise.resolve(document.documentElement.requestFullscreen()).catch(err => console.warn('Fullscreen denied.', err))
-            : Promise.resolve();
         if (lock && typeof lock.then === 'function') await lock;
         if (document.pointerLockElement !== canvas) {
             const locked = await new Promise(resolve => {
@@ -396,39 +392,41 @@ async function requestTaskDisplay() {
             });
             if (!locked) throw new Error('未获得鼠标指针锁定');
         }
-        await fullscreen;
         if (document.pointerLockElement !== canvas) throw new Error('鼠标指针锁定已解除');
         return true;
     } catch (error) {
         try {
             if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
-            if (document.exitFullscreen && document.fullscreenElement) await document.exitFullscreen();
         } catch (_) { /* 恢复指导语，允许重试。 */ }
-        alert('无法锁定鼠标，任务未开始。请允许锁定后点击「开始本任务」重试。');
+        alert('无法锁定鼠标，任务未开始。请允许锁定后重试。');
         return false;
     }
 }
 
-function showMergedStart() {
+function setupInstructionStart(merged) {
+    if (!merged) return;
     const button = document.getElementById('merged-instructions-start');
     const hint = document.getElementById('legacy-start-hint');
     if (hint) hint.classList.add('hidden');
     button.classList.remove('hidden');
-    button.addEventListener('click', async e => {
-        if (!e.isTrusted || experimentPhase !== 'instructions') return;
-        button.disabled = true;
-        experimentPhase = 'permission_pending';
-        switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
-        const allowed = await requestTaskDisplay();
-        if (!allowed) {
-            switchScreen('instructions');
-            experimentPhase = 'instructions';
-            button.disabled = false;
-            return;
-        }
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
-    });
+}
+
+async function startFromInstructions() {
+    if (experimentPhase !== 'instructions') return;
+    experimentPhase = 'permission_pending';
+    switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
+    // Pointer Lock must be requested before fullscreen consumes transient activation.
+    const lockRequest = requestTaskDisplay();
+    const fullscreenRequest = window.CDTInstructionDisplay.enter();
+    const [locked, fullscreen] = await Promise.all([lockRequest, fullscreenRequest]);
+    if (!locked || !fullscreen || !window.CDTInstructionDisplay.isFullscreen()) {
+        if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+        switchScreen('instructions');
+        experimentPhase = 'instructions';
+        return;
+    }
+    if (p.debugMode || resumeStartBlock > 1) startFormal();
+    else startPractice();
 }
 
 function switchScreen(screenName) {
@@ -442,14 +440,14 @@ function switchScreen(screenName) {
 window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
-    if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
-        if (window.CDTMerged && window.CDTMerged.isMerged()) return; // 保留按钮原生键盘激活。
+    if (experimentPhase === 'setup' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
-        // 续做（resumeStartBlock > 1）：被试已在首次做过练习，跳过直接进正式，
-        // 从上次完成的下一组继续；否则正常走练习 → 正式流程。
-        // 调试组跳过练习直接进正式流程；续做组沿用既有跳过逻辑。
-        if (p.debugMode || resumeStartBlock > 1) startFormal();
-        else startPractice();
+        if (e.isTrusted) document.getElementById('start-btn').click();
+        return;
+    }
+    if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        if (e.isTrusted) void startFromInstructions();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         startFormal();
@@ -525,7 +523,8 @@ window.addEventListener('keydown', (e) => {
     if ((experimentPhase === 'upload' || experimentPhase === 'finished') && e.key === 'Enter' &&
         (e.target?.id === 'upload-manual-download-link' || e.target?.id === 'manual-download-link')) return;
     if (e.key === 'Enter' && /^cdt-partial-/.test(e.target?.id || '')) return;
-    if (experimentPhase === 'instructions' && e.target?.id === 'merged-instructions-start' && e.key === 'Enter') return;
+    if (experimentPhase === 'instructions' && e.key === 'Enter' &&
+        ['merged-instructions-start', 'instruction-fullscreen-button'].includes(e.target?.id)) return;
     if (inFormField) return;                               // 表单输入：放行所有普通按键
     if (e.key === 'Escape') {                              // 屏蔽 Esc 退出全屏
         e.preventDefault();
@@ -599,8 +598,9 @@ window.addEventListener('blur', () => {
 });
 
 // (7) popstate（浏览器后退 / 前进）：压入 dummy 历史项并屏蔽后退
-history.pushState({ phase: 'experiment' }, '');
+if (!window.CDTMerged?.wantsJatos?.()) history.pushState({ phase: 'experiment' }, '');
 window.addEventListener('popstate', () => {
+    if (window.CDTMerged?.wantsJatos?.()) return;
     const phase = experimentPhase;
     if (phase !== 'setup' && phase !== 'finished') {
         // 实验进行中：阻止后退，立即推回一项
@@ -703,7 +703,8 @@ function responseDesignFields(condition) {
         plannedChangeSide: condition.plannedChangeSide,
         changeSide: null,
         correctClickSide: correctClickSide(condition.change),
-        congruency: null
+        congruency: null,
+        changeItemX: null, changeItemY: null, clickedChangeTarget: null, mouseHitChangeTarget: null
     };
 }
 
@@ -727,6 +728,8 @@ function prepareProbeChange(condition, row) {
     const unused = palette.filter(c => !activeColors.includes(c));
     const newColorPool = unused.length ? unused : palette.filter(c => c !== origColor);
     row.changeItem = item;
+    row.changeItemX = Math.round(activeLocs[item].x);
+    row.changeItemY = Math.round(activeLocs[item].y);
     row.origColorIdx = origColor;
     row.probeColorIdx = condition.plannedProbeColor ?? newColorPool[Math.floor(colorDraw * newColorPool.length)];
     row.changeColorRGB = JSON.stringify(colors_9[row.probeColorIdx]);
@@ -759,6 +762,7 @@ async function runPracticeTrial() {
 }
 
 async function showMemoryArrayPractice(condition) {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -793,6 +797,7 @@ async function showMemoryArrayPractice(condition) {
 }
 
 function showProbePractice() {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 冻结本试次探测屏内容，供 mousemove 整屏重绘时复用
     const colorIdx = activeColors.slice();
     if (practiceTrialData.changeItem !== null) {
@@ -1070,6 +1075,7 @@ async function runTrial() {
 }
 
 async function showMemoryArray(condition) {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 色块颜色与位置的选取规则保持不变：
     //   颜色 = 从 9 色调色板中不重复随机取 setSize 个
     //   位置 = getStimLocs 极坐标四象限生成（已支持 3 / 4 / 6）
@@ -1109,6 +1115,7 @@ async function showMemoryArray(condition) {
 }
 
 function showProbe() {
+    if (!window.CDTInstructionDisplay.isFullscreen()) { endInterruptedSession('fullscreen_exited'); return; }
     // 冻结本试次探测屏内容，供 mousemove 整屏重绘时复用
     const colorIdx = activeColors.slice();
     if (trialData.changeItem !== null) {
@@ -1125,6 +1132,21 @@ function showProbe() {
     responseTimeoutTimer = setTimeout(() => {
         if (experimentPhase === 'trial_response') recordResponse(null);
     }, RESPONSE_LIMIT_MS);
+}
+
+// 判据是相容 change 条件，不是被试按了哪一侧；任何有效色块点击均可用于分类。
+function clickedChangeTarget(row) {
+    if (row.isChange !== 1 || row.congruency !== 'congruent' ||
+        row.TrialStatus !== 'valid' || !Number.isInteger(row.clickedItemIndex) ||
+        row.clickedItemIndex < 0 || !Number.isInteger(row.changeItem)) return null;
+    return Number(row.clickedItemIndex === row.changeItem);
+}
+
+function mouseHitChangeTarget(row) {
+    if (row.isChange !== 1 || row.TrialStatus === 'interrupted' || !Number.isInteger(row.changeItem)) return null;
+    if (row.TrialStatus === 'timeout') return 0;
+    if (row.TrialStatus !== 'valid' || !Number.isInteger(row.clickedItemIndex) || row.clickedItemIndex < 0) return null;
+    return Number(row.clickedItemIndex === row.changeItem);
 }
 
 function recordResponse(responseType) {
@@ -1161,6 +1183,8 @@ function recordResponse(responseType) {
     // circle 版：记录鼠标动作，供事后核验「各试次移动距离是否一致」。
     // 超时试次同样留空（不写 0），与项目「缺失留空」约定一致。
     trialData.clickedItemIndex = timedOut ? null : clickedItemIndex;
+    trialData.clickedChangeTarget = clickedChangeTarget(trialData);
+    trialData.mouseHitChangeTarget = mouseHitChangeTarget(trialData);
     trialData.clickSide = timedOut ? '' : clickSide;
     trialData.cursorStartX = cursorStartX;
     trialData.cursorStartY = cursorStartY;
@@ -1225,6 +1249,8 @@ function endBlock() {
 
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
+    } else if (window.CDTMerged?.isFirstTask()) {
+        void finishExperiment();
     } else {
         // 问卷阶段已删除：最后一个 block 结束后直接进入 finishExperiment
         showFinalAccuracyScreen(blockAcc);
@@ -1355,7 +1381,9 @@ async function finishExperiment(completedNormally = true) {
 
     if (shouldUpload) {
         try {
-            const result = await storage.saveFinalResult({ trials: stimData });
+            // 独立旧入口的外部表保持原字段；新增字段随本地工作簿和合并版 JATOS 导出。
+            const legacyRows = stimData.map(({ changeItemX, changeItemY, clickedChangeTarget, mouseHitChangeTarget, ...row }) => row);
+            const result = await storage.saveFinalResult({ trials: legacyRows });
             storageSucceeded = Boolean(result && result.saved === true);
             cloudStatus = result && result.message ? result.message
                 : storageSucceeded ? '已保存。' : '未确认保存。';
@@ -1627,7 +1655,11 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'PlannedChangeSide',  text: true, get: (d) => d.plannedChangeSide },
     { header: 'ChangeSide',         text: true, get: (d) => d.changeSide },
     { header: 'CorrectClickSide',   text: true, get: (d) => d.correctClickSide },
-    { header: 'Congruency',         text: true, get: (d) => d.congruency }
+    { header: 'Congruency',         text: true, get: (d) => d.congruency },
+    { header: 'ChangeItemX',                   get: (d) => exportNum(d.changeItemX) },
+    { header: 'ChangeItemY',                   get: (d) => exportNum(d.changeItemY) },
+    { header: 'ClickedChangeTarget',           get: (d) => exportNum(d.clickedChangeTarget) },
+    { header: 'MouseHitChangeTarget',          get: (d) => exportNum(d.mouseHitChangeTarget) }
 ];
 
 // --- Sheet 2（K Values）/ Sheet 3（Summary SetSize）共用 ---
@@ -1988,9 +2020,12 @@ document.addEventListener('pointerlockchange', () => {
     if (wasLocked && !pointerLocked) endInterruptedSession('pointer_lock_lost');
 });
 
-document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) endInterruptedSession('fullscreen_exited');
-});
+const fullscreenDocument = window.CDTInstructionDisplay?.displayDocument() ?? document;
+function onTaskFullscreenChange() {
+    if (window.CDTInstructionDisplay && !window.CDTInstructionDisplay.isFullscreen()) endInterruptedSession('fullscreen_exited');
+}
+fullscreenDocument.addEventListener('fullscreenchange', onTaskFullscreenChange);
+window.addEventListener('pagehide', () => fullscreenDocument.removeEventListener('fullscreenchange', onTaskFullscreenChange), { once: true });
 
 // ============================================================
 //  getStimLocs — 圆环随机位置（compare 版 CDT / CLT 统一布局）
