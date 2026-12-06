@@ -45,6 +45,12 @@
 
     function refreshHint() {
         const v = formValues(), id = byId('subjectID');
+        const debug = M.normalizeDigits(id.value) === '00000';
+        if (!debug && v.group && v.mapping) {
+            id.readOnly = true;
+        } else {
+            id.readOnly = false;
+        }
         id.value = formalSubjectId(v);
     }
 
