@@ -17,11 +17,11 @@
     width: min(620px, 100%, 110vh);
     margin-top: 0;
 }
-#instructions-phase.match-instruct .instruct-text { text-align: left; }
+#instructions-phase.match-instruct .instruct-text { text-align: center; }
 #instructions-phase.match-instruct .instruct-title { text-align: center; }
 #instructions-phase.match-instruct .instruct-body p {
     font-size: clamp(1rem, 2.8vh, 1.25rem);
     line-height: 1.48;
     margin: 0.35em 0;
 }
-#merged-instructions-start { margin-top: 0.7em; }
+#merged-instructions-start { margin-top: 0.7em; font-size: 24px; font-weight: bold; }

@@ -26,6 +26,34 @@
         document.body.appendChild(box);
     }
 
+    let currentRest = null;
+
+    function reset() {
+        if (!currentRest) return;
+        currentRest.clearTimer();
+        currentRest.timeLeft = REST_SECONDS;
+        currentRest.countdownDone = false;
+        const cdEl = byId("rest-countdown");
+        const waitEl = byId("rest-wait");
+        if (cdEl) { cdEl.textContent = String(REST_SECONDS); cdEl.classList.remove("hidden"); }
+        if (waitEl) waitEl.classList.add("hidden");
+    }
+
+    function fastForward(seconds) {
+        if (!currentRest) return;
+        for (let i = 0; i < seconds && currentRest.timeLeft > 0; i++) {
+            currentRest.timeLeft -= 1;
+            if (currentRest.timeLeft <= 0) {
+                currentRest.endCountdown();
+                break;
+            }
+        }
+        if (!currentRest.countdownDone) {
+            const cdEl = byId('rest-countdown');
+            if (cdEl) cdEl.textContent = String(currentRest.timeLeft);
+        }
+    }
+
     function run() {
         const s = M && M.readSession ? M.readSession() : null;
         if (!s) {
@@ -107,13 +135,20 @@
             }
         }, 1000);
 
+        currentRest = { get timeLeft() { return timeLeft; },
+                        set timeLeft(v) { timeLeft = v; },
+                        get countdownDone() { return countdownDone; },
+                        set countdownDone(v) { countdownDone = v; },
+                        endCountdown: endCountdown,
+                        clearTimer: () => { if (timer) { clearInterval(timer); timer = null; } } };
+
         // 供测试或异常恢复使用：不对外暴露自动跳转，避免破坏强制休息。
         return { get timeLeft() { return timeLeft; },
                  get countdownDone() { return countdownDone; },
                  endCountdown: endCountdown };
     }
 
-    global.CDTMergedRest = { run: run, REST_SECONDS: REST_SECONDS };
+    global.CDTMergedRest = { run: run, REST_SECONDS: REST_SECONDS, get currentRest() { return currentRest; }, reset: reset, fastForward: fastForward };
     if (typeof module !== 'undefined' && module.exports) module.exports = global.CDTMergedRest;
 
     if (typeof document !== 'undefined') {

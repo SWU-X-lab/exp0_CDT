@@ -109,20 +109,18 @@
             </div>
             <!-- 键盘版指导语（仅在指导语中写物理按键，不暴露数据列标签 no-change / change） -->
             <div class="instruct-text">
-                <p class="instruct-title">欢迎参加本次实验！</p>
+                <h1 class="instruct-title">变化定位任务 · 键盘作答</h1>
                 <div class="instruct-body">
-                    <p>记忆阶段您将会看到【4/6个色块】出现在圆形区域内的随机位置</p>
-                    <p>请集中注意力记住所有色块的颜色和位置</p>
-                    <p>记忆阵列只呈现 250 毫秒</p>
-                    <p>每轮先看中央注视点 500 毫秒；记忆阵列消失后，注视点再保留 1000 毫秒，随后出现探测画面。</p>
-                    <div class="blank-line"></div>
-                    <p>请在探测阶段判断所有色块的【颜色】和【位置】是否与记忆阶段完全一致</p>
-                    <p>如果您认为<strong>完全一致</strong>，请按键盘【Z】键</p>
-                    <p>如果您认为<strong>发生变化</strong>，请按键盘【/】键</p>
-                    <p>请在保证准确的情况下尽快做出反应</p>
-                    <p>请在<b>4 秒内</b>做出反应，超时将视为未作答</p>
-                    <p id="legacy-start-hint" style="font-weight:bold;">请仔细阅读指导语，理解后按【SPACE】键【开始练习】</p>
-                    <p class="rest-hint hidden" id="merged-instructions-start">按 SPACE 开始本任务</p>
+                    <p>欢迎参加本次实验！</p>
+                    <p>请注视屏幕中央，注视点呈现 500 毫秒后</p>
+                    <p>在记忆阶段您将会看到【<strong>4/6个色块</strong>】出现在画布随机位置</p>
+                    <p>请在 250 毫秒内集中注意力记住所有色块的【<strong>颜色</strong>】和【<strong>位置</strong>】</p>
+                    <p>记忆阵列消失后会有 1000 毫秒空屏，随后进入探测阶段</p>
+                    <p>请在【<strong>4 秒</strong>】内判断所有色块的【<strong>颜色/位置</strong>】是否与记忆阶段完全一致</p>
+                    <p>如果您认为<strong>完全一致</strong>，请按键盘【<strong>Z</strong>】键</p>
+                    <p>如果您认为<strong>发生变化</strong>，请按键盘【<strong>/</strong>】键</p>
+                    <p id="legacy-start-hint" style="font-weight:bold;">请仔细阅读指导语，理解后按【<strong>SPACE</strong>】键【<strong>开始练习</strong>】</p>
+                    <p class="rest-hint hidden instruction-start-prompt" id="merged-instructions-start">请按【<strong>SPACE</strong>】开始练习</p>
                     <p id="instruction-fullscreen-status" role="status"></p>
                 </div>
             </div>
@@ -144,7 +142,7 @@
                 <p class="rest-countdown" id="rest-countdown">15</p>
                 <!-- 倒计时结束后的等待画面：可继续休息，或按 SPACE 进入下一组 -->
                 <div id="rest-wait" class="hidden">
-                    <p class="rest-hint">您可以继续休息或按【SPACE】开始下一组实验</p>
+                    <p class="rest-hint">您可以继续休息或按【<strong>SPACE</strong>】开始下一组实验</p>
                 </div>
             </div>
         </div>
@@ -156,7 +154,7 @@
             <p class="rest-acc" id="final-acc">本组正确率为 0%</p>
             <p class="rest-acc" id="final-task-acc">本任务总正确率为 0%</p>
             <p class="rest-nudge">本任务已完成</p>
-            <p class="rest-hint">请按【SPACE】键继续</p>
+            <p class="rest-hint">请按【<strong>SPACE</strong>】键继续</p>
         </div>
     </div>
 

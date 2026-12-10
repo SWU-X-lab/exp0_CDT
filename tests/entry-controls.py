@@ -36,8 +36,7 @@ def check(browser, base, jatos):
     surface.locator('#setup-start-hint').click()
     assert surface.locator('#setup-phase').is_visible(), 'mouse click must not start the task'
     assert page.evaluate('document.fullscreenElement === null')
-    surface.locator('#subGroup').select_option('C')
-    if ROOT.name == 'exp0_CDT': surface.locator('#responseMapping').select_option('L')
+    # Secret debug entry: type 00000 before choosing group/type.
     surface.locator('#subjectID').fill('00000')
     page.keyboard.press('Space')
     surface.locator('#instructions-phase').wait_for()
@@ -66,7 +65,7 @@ if __name__ == '__main__':
     Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser=p.chromium.launch()
+            browser=p.chromium.launch(executable_path=r'C:\Users\31796\AppData\Local\Google\Chrome\Application\chrome.exe')
             for jatos in (False,True): check(browser,f'http://127.0.0.1:{server.server_port}',jatos)
             browser.close()
     finally: server.shutdown()
