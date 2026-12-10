@@ -95,8 +95,8 @@ function locationSide(x, centerX = canvas.width / 2) {
     return x < centerX ? 'left' : x > centerX ? 'right' : null;
 }
 function showResponseMappingInstructions() {
-    document.getElementById('change-response-side').textContent = '画布' + SIDE_LABEL[correctClickSide(1)] + '半边';
-    document.getElementById('no-change-response-side').textContent = '画布' + SIDE_LABEL[correctClickSide(0)] + '半边';
+    document.getElementById('change-response-side').textContent = SIDE_LABEL[correctClickSide(1)] + '侧';
+    document.getElementById('no-change-response-side').textContent = SIDE_LABEL[correctClickSide(0)] + '侧';
 }
 
 const colors_9 = [
@@ -701,7 +701,6 @@ function responseDesignFields(condition) {
     return {
         responseMapping: p.responseMapping,
         plannedChangeSide: condition.plannedChangeSide,
-        changeSide: null,
         correctClickSide: correctClickSide(condition.change),
         congruency: null,
         changeItemX: null, changeItemY: null, clickedChangeTarget: null, mouseHitChangeTarget: null
@@ -733,8 +732,8 @@ function prepareProbeChange(condition, row) {
     row.origColorIdx = origColor;
     row.probeColorIdx = condition.plannedProbeColor ?? newColorPool[Math.floor(colorDraw * newColorPool.length)];
     row.changeColorRGB = JSON.stringify(colors_9[row.probeColorIdx]);
-    row.changeSide = locationSide(activeLocs[item].x);
-    row.congruency = row.changeSide === row.correctClickSide ? 'congruent' : 'incongruent';
+    row.congruency = row.plannedChangeSide === row.correctClickSide ? 'congruent' : 'incongruent';
+    row.changeSide = condition.plannedChangeSide;
     return true;
 }
 
@@ -1192,6 +1191,14 @@ function recordResponse(responseType) {
     trialData.cursorEndY = timedOut ? null : virtualCursor.y;
     trialData.cursorTravelPx = timedOut ? null : Number(cursorTravelPx.toFixed(2));
 
+    // 记录被试点击色块与正确变化色块的颜色索引及 RGB
+    const clickedColorIdx = clickedItemIndex >= 0 ? activeColors[clickedItemIndex] : null;
+    const correctColorIdx = trialData.probeColorIdx;
+    trialData.responseColorIdx = clickedColorIdx;
+    trialData.correctColorIdx = correctColorIdx;
+    trialData.responseRGB = clickedColorIdx !== null ? JSON.stringify(colors_9[clickedColorIdx]) : null;
+    trialData.correctRGB = correctColorIdx !== null ? JSON.stringify(colors_9[correctColorIdx]) : null;
+
     const completedRow = prepareStorageRow(trialData);
     stimData.push(completedRow);
     const storage = experimentStorage();
@@ -1250,9 +1257,11 @@ function endBlock() {
     if (currentBlock < runtimeNumBlocks) {
         showBreakScreen(blockAcc);
     } else if (window.CDTMerged?.isFirstTask()) {
+        // 合并模式且为本会话第一个任务：与 traditional 一致，最后一个 block 结束后
+        // 直接进入 finishExperiment，不显示最终正确率等待页，避免阻断自动跳转。
         void finishExperiment();
     } else {
-        // 问卷阶段已删除：最后一个 block 结束后直接进入 finishExperiment
+        // 独立模式或第二个任务：显示最终正确率，等待用户按 SPACE 后再结束。
         showFinalAccuracyScreen(blockAcc);
     }
 }
@@ -1653,13 +1662,16 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'InterruptionReason', text: true, get: (d) => d.interruptionReason },
     { header: 'ResponseMapping',    text: true, get: (d) => d.responseMapping },
     { header: 'PlannedChangeSide',  text: true, get: (d) => d.plannedChangeSide },
-    { header: 'ChangeSide',         text: true, get: (d) => d.changeSide },
     { header: 'CorrectClickSide',   text: true, get: (d) => d.correctClickSide },
     { header: 'Congruency',         text: true, get: (d) => d.congruency },
     { header: 'ChangeItemX',                   get: (d) => exportNum(d.changeItemX) },
     { header: 'ChangeItemY',                   get: (d) => exportNum(d.changeItemY) },
     { header: 'ClickedChangeTarget',           get: (d) => exportNum(d.clickedChangeTarget) },
-    { header: 'MouseHitChangeTarget',          get: (d) => exportNum(d.mouseHitChangeTarget) }
+    { header: 'MouseHitChangeTarget',          get: (d) => exportNum(d.mouseHitChangeTarget) },
+    { header: 'ResponseColorIdx',              get: (d) => exportNum(d.responseColorIdx) },
+    { header: 'CorrectColorIdx',               get: (d) => exportNum(d.correctColorIdx) },
+    { header: 'ResponseRGB',        text: true, get: (d) => d.responseRGB },
+    { header: 'CorrectRGB',         text: true, get: (d) => d.correctRGB }
 ];
 
 // --- Sheet 2（K Values）/ Sheet 3（Summary SetSize）共用 ---
