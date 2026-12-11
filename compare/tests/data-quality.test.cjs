@@ -386,7 +386,7 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         const b = browser(entries[i], '2', 'Test_SpatialA', null, { mapping, realExport: true });
         const changeClick = i === 0 ? 'left' : 'right';
         const opposite = i === 0 ? 'right' : 'left';
-        const label = side => side === 'left' ? '画布左半边' : '画布右半边';
+        const label = side => side === 'left' ? '左侧' : '右侧';
         const read = exp => JSON.parse(b.evaluate('JSON.stringify(' + exp + ')'));
         const click = async (side, button = 0) => {
             b.evaluate(`Object.assign(virtualCursor, probeSnapshot.locs.find(loc => locationSide(loc.x) === '${side}'))`);
@@ -486,6 +486,17 @@ for (const [i, mapping] of ['change-left', 'change-right'].entries()) {
         assert.equal(book['Trial Data'][targetHit - 1].ClickedChangeTarget, 1);
         assert.equal(book['Trial Data'][targetMiss - 1].ClickedChangeTarget, 0);
         assert.equal(book['Trial Data'][targetHit - 1].MouseHitChangeTarget, 1);
+        for (const sheet of ['Trial Data', 'Grouped Trials']) {
+            const hit = book[sheet].find(row => row.TrialGlobal === targetHit);
+            assert.equal(hit.ResponseColorIdx, hit.ProbeColorIdx);
+            assert.equal(hit.ResponseRGB, hit.CorrectRGB);
+            assert.equal(hit.ResponseRGB, hit.ChangeColorRGB);
+            const miss = book[sheet].find(row => row.TrialGlobal === targetMiss);
+            assert.notEqual(miss.ResponseColorIdx, miss.CorrectColorIdx);
+            const timeout = book[sheet].find(row => row.TrialGlobal === timed);
+            assert.equal(timeout.ResponseColorIdx, undefined);
+            assert.equal(timeout.ResponseRGB, undefined);
+        }
         assert.equal(book['Trial Data'][targetMiss - 1].MouseHitChangeTarget, 0);
         assert.equal(book['Trial Data'][timed - 1].MouseHitChangeTarget, 0);
         assert.equal(book['Trial Data'][targetMiss - 1].Accuracy, 1); // 非目标但指定侧正确

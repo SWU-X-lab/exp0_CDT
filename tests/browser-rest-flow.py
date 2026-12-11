@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic Chromium check of the first-task feedback/rest transition in both orders."""
 import functools
+import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -24,6 +25,8 @@ def run(browser, base, group, debug):
     page.evaluate('localStorage.clear()')
     if debug:
         page.locator('#subjectID').fill('00000')
+        page.select_option('#subGroup', group)
+        page.select_option('#responseMapping', 'L')
     else:
         page.select_option('#subGroup', group)
         page.select_option('#responseMapping', 'L')
@@ -68,10 +71,6 @@ def run(browser, base, group, debug):
     # No Space is pressed after the final response: completion enters the combined screen.
     page.wait_for_timeout(1000)
     session = page.evaluate('window.CDTMerged.readSession()')
-    print('DEBUG sessionAfterTrials order=', session.get('order') if session else None)
-    print('DEBUG sessionAfterTrials tasks=', session.get('tasks') if session else None)
-    print('DEBUG CDT_MERGED=', page.evaluate('!!(window.CDTMerged && window.CDTMerged.isMerged())'))
-    print('DEBUG currentWorkbook=', page.evaluate('window.CDTMerged.currentWorkbook'))
     print(f'after last trial url={page.url}')
     page.wait_for_url('**/between-rest.html?*')
     page.wait_for_function("(() => { const a = document.getElementById('rest-acc'); const b = document.getElementById('rest-task-acc'); return a && b && a.textContent.trim() && b.textContent.trim(); })()")
@@ -109,7 +108,7 @@ if __name__ == '__main__':
     base = f'http://127.0.0.1:{server.server_port}'
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(executable_path=r'C:\Users\31796\AppData\Local\Google\Chrome\Application\chrome.exe')
+            browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
             for group in ('T','C'):
                 for debug in (False,True):
                     run(browser,base,group,debug)
