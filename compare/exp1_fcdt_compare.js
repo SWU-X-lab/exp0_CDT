@@ -701,6 +701,7 @@ function responseDesignFields(condition) {
     return {
         responseMapping: p.responseMapping,
         plannedChangeSide: condition.plannedChangeSide,
+        changeSide: null,
         correctClickSide: correctClickSide(condition.change),
         congruency: null,
         changeItemX: null, changeItemY: null, clickedChangeTarget: null, mouseHitChangeTarget: null
@@ -1151,6 +1152,8 @@ function mouseHitChangeTarget(row) {
 function recordResponse(responseType) {
     // 立即锁定反应阶段：防止同一次试次内左右键连击触发第二次记录
     if (experimentPhase !== 'trial_response') return;
+    const clickedColorIdx = responseType !== null && clickedItemIndex >= 0
+        ? probeSnapshot.colorIdx[clickedItemIndex] : null;
     experimentPhase = 'trial_locked';
     clearTimeout(responseTimeoutTimer);
     responseTimeoutTimer = null;
@@ -1192,7 +1195,6 @@ function recordResponse(responseType) {
     trialData.cursorTravelPx = timedOut ? null : Number(cursorTravelPx.toFixed(2));
 
     // 记录被试点击色块与正确变化色块的颜色索引及 RGB
-    const clickedColorIdx = clickedItemIndex >= 0 ? activeColors[clickedItemIndex] : null;
     const correctColorIdx = trialData.probeColorIdx;
     trialData.responseColorIdx = clickedColorIdx;
     trialData.correctColorIdx = correctColorIdx;
@@ -1662,6 +1664,7 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'InterruptionReason', text: true, get: (d) => d.interruptionReason },
     { header: 'ResponseMapping',    text: true, get: (d) => d.responseMapping },
     { header: 'PlannedChangeSide',  text: true, get: (d) => d.plannedChangeSide },
+    { header: 'ChangeSide',         text: true, get: (d) => d.changeSide },
     { header: 'CorrectClickSide',   text: true, get: (d) => d.correctClickSide },
     { header: 'Congruency',         text: true, get: (d) => d.congruency },
     { header: 'ChangeItemX',                   get: (d) => exportNum(d.changeItemX) },

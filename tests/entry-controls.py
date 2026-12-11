@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local Chromium entry controls; JATOS runs against a synthetic API fixture."""
 import functools
+import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -65,7 +66,7 @@ if __name__ == '__main__':
     Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser=p.chromium.launch(executable_path=r'C:\Users\31796\AppData\Local\Google\Chrome\Application\chrome.exe')
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
             for jatos in (False,True): check(browser,f'http://127.0.0.1:{server.server_port}',jatos)
             browser.close()
     finally: server.shutdown()
