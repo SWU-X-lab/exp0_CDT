@@ -60,7 +60,15 @@ function browser(entry = entries[0], group = '0', code = '', resume = null, opti
         exitPointerLock() { this.pointerLockElement = null; },
         exitFullscreen() { this.fullscreenElement = null; }
     };
-    document.documentElement = { requestFullscreen() { document.fullscreenElement = this; } };
+    const htmlClasses = new Set();
+    document.documentElement = {
+        requestFullscreen() { document.fullscreenElement = this; },
+        classList: {
+            add(cls) { htmlClasses.add(cls); },
+            remove(cls) { htmlClasses.delete(cls); },
+            contains(cls) { return htmlClasses.has(cls); }
+        }
+    };
     const canvas = ids.get('expCanvas');
     canvas.requestPointerLock = () => {
         document.pointerLockElement = canvas;

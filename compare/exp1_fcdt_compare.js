@@ -367,7 +367,6 @@ async function startExperiment() {
 }
 
 async function requestTaskDisplay() {
-    if (p.debugMode) return true;
     if (!canvas.requestPointerLock) {
         alert('当前浏览器不支持鼠标指针锁定，请使用 Chrome 或 Edge。');
         return false;
@@ -413,6 +412,8 @@ function setupInstructionStart(merged) {
 
 async function startFromInstructions() {
     if (experimentPhase !== 'instructions') return;
+    // 从任务启动起隐藏系统光标，整个实验期间仅显示自绘虚拟光标。
+    document.documentElement.classList.add('task-cursor-hidden');
     experimentPhase = 'permission_pending';
     switchScreen('experiment'); // 让要锁定的 canvas 已处于可见页面。
     // Pointer Lock must be requested before fullscreen consumes transient activation.
@@ -421,6 +422,7 @@ async function startFromInstructions() {
     const [locked, fullscreen] = await Promise.all([lockRequest, fullscreenRequest]);
     if (!locked || !fullscreen || !window.CDTInstructionDisplay.isFullscreen()) {
         if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+        document.documentElement.classList.remove('task-cursor-hidden');
         switchScreen('instructions');
         experimentPhase = 'instructions';
         return;
@@ -687,7 +689,6 @@ let cursorActive = false;             // 仅探测屏作答期间为 true
 let cursorSkipNextMove = false;       // 丢弃跨试次第一个位移，防跳变
 let cursorStartX = 0, cursorStartY = 0;
 let cursorTravelPx = 0;              // 本试次自绘光标累计移动距离（px）
-let lastClientX = null, lastClientY = null;
 let pointerLocked = false;
 let probeSnapshot = null;            // { locs, colorIdx }：探测屏重绘用
 let clickedItemIndex = -1;           // 本试次点中的色块序号（0 起）
@@ -1950,8 +1951,6 @@ function resetVirtualCursor() {
     cursorStartX = virtualCursor.x;
     cursorStartY = virtualCursor.y;
     cursorTravelPx = 0;
-    lastClientX = null;
-    lastClientY = null;
     cursorSkipNextMove = false;  // 每次探测屏重置起点，不丢弃被试的首次真实移动
     cursorActive = true;
     canvas.style.cursor = 'none';   // 隐藏真实光标
@@ -1961,7 +1960,8 @@ function resetVirtualCursor() {
 function hideVirtualCursor() {
     cursorActive = false;
     probeSnapshot = null;
-    canvas.style.cursor = 'default';
+    // 保持任务阶段真实光标隐藏；正式/休息/保存画面均不展示系统指针。
+    canvas.style.cursor = 'none';
 }
 
 // 命中判定：返回 (x, y) 落在哪个色块上；未命中返回 -1。
@@ -1978,16 +1978,10 @@ function hitTestSquare(x, y) {
 
 window.addEventListener('mousemove', (e) => {
     if (!cursorActive) return;
-    let dx = 0, dy = 0;
-    if (pointerLocked && typeof e.movementX === 'number' && typeof e.movementY === 'number') {
-        // 只有确认已锁定指针时才使用 movementX/Y；否则部分浏览器会返回不完整位移。
-        dx = e.movementX; dy = e.movementY;
-    } else if (lastClientX !== null && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
-        // 未锁定时必须使用绝对 clientX/Y 增量，保证上下左右都能移动。
-        dx = e.clientX - lastClientX; dy = e.clientY - lastClientY;
-    }
-    lastClientX = e.clientX;
-    lastClientY = e.clientY;
+    // 实验期间强制指针锁定，只使用无限边界的相对位移；不读取系统光标的绝对位置。
+    if (!pointerLocked || typeof e.movementX !== 'number' || typeof e.movementY !== 'number') return;
+    const dx = e.movementX;
+    const dy = e.movementY;
     if (cursorSkipNextMove) { cursorSkipNextMove = false; return; }
     if (dx === 0 && dy === 0) return;
 
@@ -2030,8 +2024,6 @@ function endInterruptedSession(reason) {
 document.addEventListener('pointerlockchange', () => {
     const wasLocked = pointerLocked;
     pointerLocked = (document.pointerLockElement === canvas);
-    lastClientX = null;
-    lastClientY = null;
     if (wasLocked && !pointerLocked) endInterruptedSession('pointer_lock_lost');
 });
 

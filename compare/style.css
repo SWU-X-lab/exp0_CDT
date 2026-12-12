@@ -29,6 +29,12 @@ body {
     user-select: none;
 }
 
+/* 实验启动后隐藏系统鼠标；所有可见位置反馈仅由 canvas 自绘光标提供。 */
+html.task-cursor-hidden,
+html.task-cursor-hidden * {
+    cursor: none !important;
+}
+
 /* 屏幕切换 */
 .screen {
     position: absolute;
@@ -248,6 +254,27 @@ body {
     0% { opacity: 0.7; }
     50% { opacity: 1; }
     100% { opacity: 0.7; }
+}
+
+/* 各任务指导语的 SPACE 启动提示统一为 CLT 键盘版蓝框样式。 */
+#instructions-phase #legacy-start-hint,
+#instructions-phase .instruction-start-prompt {
+    display: inline-block;
+    margin: 18px auto 0;
+    padding: 10px 24px;
+    border: 5px solid #0057ff;
+    background: #ffffff;
+    color: #171717;
+    font-family: 'Microsoft YaHei', 'SimHei', 'PingFang SC', sans-serif;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    animation: instruction-prompt-pulse 1.5s infinite;
+}
+@keyframes instruction-prompt-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
 }
 
 /* ===== 新版指导语界面（白底 + 示意图 + 中文文本）匹配 .m 文件 instruct_image.png ===== */
