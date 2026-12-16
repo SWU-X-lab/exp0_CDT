@@ -319,6 +319,7 @@ body {
 }
 
 #instructions-phase.match-instruct .instruct-body p {
+    font-family: 'Microsoft YaHei', 'SimHei', 'PingFang SC', sans-serif;
     font-size: 20px;
     line-height: 1.65;
     margin: 3px 0;
@@ -537,25 +538,21 @@ body {
     margin-top: 14px;
 }
 
-/* 各任务指导语的 SPACE 启动提示统一为 CLT 键盘版蓝框样式。 */
+/* 指导语中的 SPACE 开始提示保持正文排版，不显示外围蓝框。 */
 #instructions-phase #legacy-start-hint,
 #instructions-phase .instruction-start-prompt {
-    display: inline-block;
-    margin: 18px auto 0;
-    padding: 10px 24px;
-    border: 5px solid #0057ff;
-    background: #ffffff;
+    display: block;
+    margin: 18px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: #171717;
     font-family: 'Microsoft YaHei', 'SimHei', 'PingFang SC', sans-serif;
-    font-size: 36px;
+    font-size: clamp(1rem, 2.8vh, 1.25rem);
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.48;
     text-align: center;
-    animation: instruction-prompt-pulse 1.5s infinite;
-}
-@keyframes instruction-prompt-pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.55; }
+    animation: none;
 }
 
 /* 结束页的提示文字改为深色（原来的黄色在白底上看不清），并去掉闪烁动画 */
